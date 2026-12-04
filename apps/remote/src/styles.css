@@ -307,3 +307,16 @@ dialog form > div {
   justify-content: flex-end;
   gap: 8px;
 }
+.edit-actions {
+  display: flex;
+  gap: 6px;
+}
+@media (max-width: 500px) {
+  li:has(.edit-actions) {
+    flex-wrap: wrap;
+  }
+  .edit-actions {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+}

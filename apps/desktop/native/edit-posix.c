@@ -69,7 +69,7 @@ static int open_folder(int parent, const char *name) {
 
 int main(int argc, char **argv) {
     // root, root device, root inode, relative source, leaf inode, change ns, new basename
-    if (argc != 8 || !valid_part(argv[7])) return 2;
+    if ((argc != 7 && argc != 8) || (argc == 8 && !valid_part(argv[7]))) return 2;
     int root = open(argv[1], O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
     struct stat base, item;
     if (root < 0 || fstat(root, &base) || (uintmax_t)base.st_dev != strtoumax(argv[2], NULL, 10) ||
@@ -94,6 +94,7 @@ int main(int argc, char **argv) {
     struct timespec changed = item.st_ctim;
 #endif
     if ((int64_t)changed.tv_sec * INT64_C(1000000000) + changed.tv_nsec != strtoimax(argv[6], NULL, 10)) return 2;
+    if (argc == 7) return unlinkat(parent, leaf, 0) ? 2 : 0;
 #ifdef __APPLE__
     return renameatx_np(parent, leaf, parent, argv[7], RENAME_EXCL) ? 2 : 0;
 #else

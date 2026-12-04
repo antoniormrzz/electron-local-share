@@ -255,73 +255,76 @@ export async function startShare(
     }
   });
   let stopped = false;
-  app.post(
-    '/api/rename',
-    (req, res, next) => {
-      if (req.get('origin') !== origin || !policy.rename) {
-        res.status(403).end();
-        return;
-      }
-      if (!req.is('application/json')) {
-        res.status(415).end();
-        return;
-      }
-      next();
-    },
-    express.json({ limit: '8kb' }),
-    async (req, res) => {
-      const { relative, version: expected, name } = req.body ?? {};
-      const parts = typeof relative === 'string' ? relative.split('/') : [];
-      if (!parts.length || !parts.every(visible) || !portableName(name) || !visible(name)) {
-        res.status(400).json({ error: 'Choose a portable filename of at most 255 bytes.' });
-        return;
-      }
-      try {
-        const parent = await directory(parts.slice(0, -1).join('/'));
-        const info = await lstat(path.join(parent.path, parts.at(-1)!), { bigint: true });
-        if ((!info.isFile() && !info.isSymbolicLink()) || expected !== version(relative, info))
-          throw new Error();
-        if (
-          stopped ||
-          !pairings.accepts(req.headers.cookie) ||
-          !policy.rename ||
-          !parts.every(visible) ||
-          !visible(name)
-        ) {
+  for (const action of ['rename', 'delete'] as const)
+    app.post(
+      '/api/' + action,
+      (req, res, next) => {
+        if (req.get('origin') !== origin || !policy[action]) {
           res.status(403).end();
           return;
         }
-        const result = spawnSync(
-          editHelper,
-          [
-            root,
-            String(rootId.dev),
-            String(rootId.ino),
-            relative,
-            String(info.ino),
-            String(info.ctimeNs),
-            name,
-          ],
-          { stdio: 'ignore', timeout: 3000, windowsHide: true },
-        );
-        if (result.error) {
-          res.status(503).json({ error: 'File editing is unavailable.' });
+        if (!req.is('application/json')) {
+          res.status(415).end();
           return;
         }
-        if (result.status !== 0) throw new Error();
-        revision++;
-        broadcast();
-        res.status(204).end();
-      } catch {
-        res
-          .status(409)
-          .json({
+        next();
+      },
+      express.json({ limit: '8kb' }),
+      async (req, res) => {
+        const { relative, version: expected, name } = req.body ?? {};
+        const parts = typeof relative === 'string' ? relative.split('/') : [];
+        if (
+          !parts.length ||
+          !parts.every(visible) ||
+          (action === 'rename' && (!portableName(name) || !visible(name)))
+        ) {
+          res.status(400).json({ error: 'Choose a portable filename of at most 255 bytes.' });
+          return;
+        }
+        try {
+          const parent = await directory(parts.slice(0, -1).join('/'));
+          const info = await lstat(path.join(parent.path, parts.at(-1)!), { bigint: true });
+          if ((!info.isFile() && !info.isSymbolicLink()) || expected !== version(relative, info))
+            throw new Error();
+          if (
+            stopped ||
+            !pairings.accepts(req.headers.cookie) ||
+            !policy[action] ||
+            !parts.every(visible) ||
+            (action === 'rename' && !visible(name))
+          ) {
+            res.status(403).end();
+            return;
+          }
+          const result = spawnSync(
+            editHelper,
+            [
+              root,
+              String(rootId.dev),
+              String(rootId.ino),
+              relative,
+              String(info.ino),
+              String(info.ctimeNs),
+              ...(action === 'rename' ? [name] : []),
+            ],
+            { stdio: 'ignore', timeout: 3000, windowsHide: true },
+          );
+          if (result.error) {
+            res.status(503).json({ error: 'File editing is unavailable.' });
+            return;
+          }
+          if (result.status !== 0) throw new Error();
+          revision++;
+          broadcast();
+          res.status(204).end();
+        } catch {
+          res.status(409).json({
             error:
               'The entry changed, the name is taken, or the filesystem declined the operation. Refresh and try again.',
           });
-      }
-    },
-  );
+        }
+      },
+    );
   async function serveFile(req: Request, res: Response) {
     const parts = req.params.filename;
     const name = Array.isArray(parts) ? parts.at(-1) : undefined;

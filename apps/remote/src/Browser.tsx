@@ -3,7 +3,7 @@ import Thumbnail from './Thumbnail';
 import { useConnection } from './use-connection';
 import { useEffect, useState } from 'react';
 import { searchFiles } from '@givetron/protocol';
-import type { SharedFile } from '@givetron/protocol';
+import type { SharedFile, ViewerPolicy } from '@givetron/protocol';
 import './styles.css';
 
 export default function Browser() {
@@ -29,7 +29,7 @@ export default function Browser() {
           <FileViewer
             key={String(connection.policy.hideDotfiles)}
             revision={connection.revision}
-            rename={connection.policy.rename}
+            policy={connection.policy}
           />
         ) : (
           <p>
@@ -43,7 +43,7 @@ export default function Browser() {
   );
 }
 
-function FileViewer({ revision, rename }: { revision: number; rename: boolean }) {
+function FileViewer({ revision, policy }: { revision: number; policy: ViewerPolicy }) {
   const dir = new URLSearchParams(location.search).get('dir') ?? '';
   const directoryUrl = (value: string) =>
     '/files' + (value ? '?dir=' + encodeURIComponent(value) : '');
@@ -185,7 +185,16 @@ function FileViewer({ revision, rename }: { revision: number; rename: boolean })
                   </svg>
                 </a>
               )}
-              {rename && file.kind !== 'folder' && <EntryActions key={file.version} file={file} />}
+              {file.kind !== 'folder' && (policy.rename || policy.delete) && (
+                <div className="edit-actions">
+                  {(['rename', 'delete'] as const).map(
+                    (action) =>
+                      policy[action] && (
+                        <EntryActions key={action + file.version} action={action} file={file} />
+                      ),
+                  )}
+                </div>
+              )}
             </li>
           ))}
         </ul>

@@ -145,7 +145,7 @@ try {
   await visitor.getByRole('searchbox').fill('no matching filenames');
   await visitor.getByText('No filenames match your search.').waitFor();
   await visitor.getByRole('searchbox').fill('SESSION');
-  assert.equal(await visitor.locator('li').count(), 1);
+  await visitor.waitForFunction(() => document.querySelectorAll('li').length === 1);
   const download = visitor.getByRole('link', { name: 'Download ' + filename, exact: true });
   const saved = path.join(temp, 'downloaded.txt');
   const downloaded = app.evaluate(

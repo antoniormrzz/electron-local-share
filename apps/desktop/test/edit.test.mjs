@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile, rm, symlink } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rm, rename, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { startShare } from '../src/main/share.ts';
@@ -12,7 +12,9 @@ async function fixture(t) {
   await mkdir(path.join(root, 'album'), { recursive: true });
   await writeFile(path.join(root, 'album', 'sample.txt'), 'sample');
   await writeFile(path.join(work, 'sentinel'), 'keep');
-  const server = await startShare(root, 0, root, '127.0.0.1');
+  const assets = path.join(work, 'viewer');
+  await mkdir(assets);
+  const server = await startShare(root, 0, assets, '127.0.0.1');
   t.after(async () => {
     await server.stop();
     await rm(work, { recursive: true, force: true });
@@ -73,4 +75,58 @@ test('rename checks live permission, origin, version and destination atomically'
   assert.equal((await rename('later')).status, 409);
   assert.equal(await readFile(path.join(f.root, 'album', 'sample.txt'), 'utf8'), 'replacement');
   assert.equal(await readFile(path.join(f.work, 'sentinel'), 'utf8'), 'keep');
+});
+test('delete requires the current permission and entry, and preserves directories and replacement files', async (t) => {
+  const f = await fixture(t);
+  const [entry] = await f.list();
+  assert.equal((await f.edit('delete', entry)).status, 403);
+  f.server.setPolicy({ ...defaultPolicy, delete: true });
+  assert.equal((await f.edit('rename', entry, { name: 'other' })).status, 403);
+  assert.equal((await f.edit('delete', entry, {}, 'http://unrelated.invalid')).status, 403);
+  const [folder] = await f.list('');
+  assert.equal((await f.edit('delete', folder)).status, 409);
+  const statuses = await Promise.all([f.edit('delete', entry), f.edit('delete', entry)]);
+  assert.deepEqual(statuses.map((r) => r.status).sort(), [204, 409]);
+  await writeFile(path.join(f.root, 'album', 'sample.txt'), 'replacement');
+  assert.equal((await f.edit('delete', entry)).status, 409);
+  assert.equal(await readFile(path.join(f.root, 'album', 'sample.txt'), 'utf8'), 'replacement');
+});
+test('deleting a shortcut removes only the entry and preserves the outside sentinel', async (t) => {
+  const f = await fixture(t);
+  f.server.setPolicy({ ...defaultPolicy, delete: true });
+  const album = path.join(f.root, 'album');
+  await writeFile(path.join(album, 'desktop.lnk'), 'fixture shortcut');
+  await symlink(
+    f.work,
+    path.join(album, 'linked directory'),
+    process.platform === 'win32' ? 'junction' : 'dir',
+  );
+  if (process.platform !== 'win32') {
+    await symlink(path.join(f.work, 'sentinel'), path.join(album, 'linked file'));
+    await symlink(path.join(f.work, 'missing'), path.join(album, 'broken link'));
+  }
+  for (const entry of (await f.list()).filter((e) => e.kind === 'link')) {
+    assert.equal((await f.edit('delete', entry)).status, 204, entry.name);
+    assert.equal(await readFile(path.join(f.work, 'sentinel'), 'utf8'), 'keep');
+  }
+  assert.deepEqual(
+    (await f.list()).map((e) => e.name),
+    ['sample.txt'],
+  );
+});
+test('a replaced parent cannot redirect a browser operation', async (t) => {
+  const f = await fixture(t);
+  const [entry] = await f.list();
+  f.server.setPolicy({ ...defaultPolicy, delete: true, rename: true });
+  await writeFile(path.join(f.work, 'sample.txt'), 'outside');
+  await rename(path.join(f.root, 'album'), path.join(f.root, 'saved'));
+  await symlink(
+    f.work,
+    path.join(f.root, 'album'),
+    process.platform === 'win32' ? 'junction' : 'dir',
+  );
+  for (const action of ['rename', 'delete'])
+    assert.equal((await f.edit(action, entry, { name: 'another.txt' })).status, 409);
+  assert.equal(await readFile(path.join(f.work, 'sample.txt'), 'utf8'), 'outside');
+  assert.equal(await readFile(path.join(f.root, 'saved', 'sample.txt'), 'utf8'), 'sample');
 });

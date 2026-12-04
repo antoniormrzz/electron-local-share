@@ -89,6 +89,21 @@ try {
   await page.getByLabel('New filename').fill('Changed.txt');
   await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
   await page.getByRole('link', { name: 'Changed.txt 18 B' }).waitFor();
+  server.setPolicy({ ...policy, delete: true });
+  const remove = page.getByRole('button', { name: 'Delete Changed.txt', exact: true });
+  await remove.click();
+  const confirm = page.getByRole('dialog', { name: 'Delete file' });
+  await confirm.getByText('Changed.txt', { exact: true }).waitFor();
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await remove.click();
+  server.setPolicy(policy);
+  await confirm.waitFor({ state: 'hidden' });
+  await remove.waitFor({ state: 'hidden' });
+  server.setPolicy({ ...policy, rename: false, delete: true });
+  await remove.click();
+  await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('link', { name: 'Changed.txt 18 B' }).waitFor({ state: 'hidden' });
+  assert.deepEqual(await readdir(folder), ['Listening room']);
   console.log('Headless browser check passed.');
 } finally {
   await browser?.close();
