@@ -1,16 +1,6 @@
 import assert from 'node:assert/strict';
-import {
-  mkdtemp,
-  mkdir,
-  writeFile,
-  rename,
-  unlink,
-  symlink,
-  utimes,
-  rm,
-  readFile,
-} from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile, rename, unlink, symlink, utimes, rm, readFile } from 'node:fs/promises';
+import { testDirectory } from '../../../scripts/test-workspace.mjs';
 import path from 'node:path';
 import test from 'node:test';
 import { startShare } from '../src/main/share.ts';
@@ -18,7 +8,7 @@ import { loadSettings, saveSettings } from '../src/main/settings.ts';
 import { searchFiles } from '../../../libs/protocol/src/index.ts';
 
 async function fixture(t) {
-  const temp = await mkdtemp(path.join(tmpdir(), 'givetron-unit-'));
+  const temp = await testDirectory('sharing');
   const folder = path.join(temp, 'share'),
     assets = path.join(temp, 'assets');
   await mkdir(folder);

@@ -26,7 +26,8 @@
     "format:check": "prettier --check --ignore-unknown .",
     "package": "pnpm --filter @givetron/remote build && pnpm --filter @givetron/desktop package",
     "make": "pnpm --filter @givetron/remote build && pnpm --filter @givetron/desktop make",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "pnpm --filter @givetron/remote build && node scripts/browser-check.mjs",
+    "smoke:native": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "eslint": "10.15.0",

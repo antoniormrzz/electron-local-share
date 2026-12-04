@@ -191,7 +191,7 @@ export async function startShare(
   }
   app.get('/api/file/:filename', serveFile);
   app.get('/settings', (_req, res) => res.redirect('/files'));
-  app.get(['/', '/files', '/about'], (_req, res) => res.sendFile(path.join(assets, 'index.html')));
+  app.get(['/', '/files', '/about'], (_req, res) => res.sendFile('index.html', { root: assets }));
   app.use(express.static(assets, { index: false, redirect: false }));
   app.use((_req, res) => res.sendStatus(404));
   const server = createServer(app);

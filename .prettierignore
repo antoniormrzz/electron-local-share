@@ -6,3 +6,4 @@
 pnpm-lock.yaml
 patches/
 **/coverage/
+.test-work/

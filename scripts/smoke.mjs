@@ -1,8 +1,8 @@
 // Run the packaged app with a disposable profile and drive its normal renderer controls.
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { testDirectory } from './test-workspace.mjs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +19,7 @@ const binary =
     ? path.join(bundle, 'Givetron.app/Contents/MacOS/Givetron')
     : path.join(bundle, process.platform === 'win32' ? 'Givetron.exe' : 'Givetron'));
 const screenshots = process.env.GIVETRON_SCREENSHOTS;
-const temp = await mkdtemp(path.join(tmpdir(), 'givetron-test-'));
+const temp = await testDirectory('native');
 const profile = path.join(temp, 'profile');
 const share = path.join(temp, 'Audio archive', 'Field sessions', 'Listening room');
 const audioName = 'Evening radio.wav';

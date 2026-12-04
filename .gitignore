@@ -6,3 +6,4 @@ out/
 resources/
 *.tsbuildinfo
 .DS_Store
+.test-work/
