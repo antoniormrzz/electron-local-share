@@ -17,10 +17,12 @@ export default function Desktop() {
   const [port, setPort] = useState('');
   const [folder, setFolder] = useState('');
   useEffect(() => {
+    const off = window.givetron.onState(setState);
     window.givetron
       .state()
       .then(setState)
       .catch((e) => setMessage(String(e)));
+    return off;
   }, []);
   async function perform(action: () => Promise<void>) {
     setBusy(true);
@@ -97,7 +99,7 @@ export default function Desktop() {
               </p>
               <p className="hint">
                 {url
-                  ? 'Anyone on this network with the link can open and download files.'
+                  ? 'Paired browsers on this network can open and download files.'
                   : 'Start sharing to give devices on your network read-only access to this folder.'}
               </p>
               <button
@@ -116,7 +118,7 @@ export default function Desktop() {
               {url ? (
                 <>
                   <div className="qr" aria-label="Sharing QR code">
-                    <QRCodeSVG value={url} size={148} marginSize={4} />
+                    <QRCodeSVG value={state.pairingUrl ?? ''} size={148} marginSize={4} />
                   </div>
                   <strong>Scan to open</strong>
                   <output>{url}</output>

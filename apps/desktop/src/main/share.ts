@@ -1,3 +1,4 @@
+import { Pairings, newInvite } from './pairings.ts';
 import { constants } from 'node:fs';
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises';
 import type { Stats } from 'node:fs';
@@ -73,6 +74,8 @@ export async function startShare(
   port: number,
   assets: string,
   host = lanAddress(),
+  pairings = new Pairings(),
+  onChange = () => {},
 ) {
   const selected = await lstat(folder);
   if (!selected.isDirectory()) throw new Error('Choose an available folder in Settings.');
@@ -94,6 +97,44 @@ export async function startShare(
       'Referrer-Policy': 'no-referrer',
       'Cache-Control': 'no-store',
     });
+    next();
+  });
+  let invite = newInvite();
+  let origin = '';
+  app.use((req, res, next) => {
+    if ('http://' + req.headers.host !== origin) {
+      res.status(403).end();
+      return;
+    }
+    if (req.path === '/' && req.query.token !== undefined) {
+      if (
+        req.method !== 'GET' ||
+        req.query.token !== invite ||
+        /prefetch|preview/i.test([req.get('purpose'), req.get('sec-purpose')].join(' '))
+      ) {
+        res.status(403).end();
+        return;
+      }
+      try {
+        const { value, expires } = pairings.issue();
+        res.cookie('givetron_session', value, {
+          httpOnly: true,
+          sameSite: 'strict',
+          path: '/',
+          expires,
+        });
+        invite = newInvite();
+        onChange();
+        res.redirect(303, '/');
+      } catch {
+        res.status(503).end();
+      }
+      return;
+    }
+    if (!pairings.accepts(req.headers.cookie)) {
+      res.status(403).end();
+      return;
+    }
     next();
   });
   app.get('/api/filelist', async (_req, res) => {
@@ -205,8 +246,18 @@ export async function startShare(
   const address = server.address();
   if (!address || typeof address === 'string')
     throw new Error('Could not determine the sharing address.');
+  origin = `http://${host}:${address.port}`;
   return {
-    url: `http://${host}:${address.port}`,
+    url: origin,
+    get pairingUrl() {
+      return origin + '/?token=' + invite;
+    },
+    reset() {
+      pairings.reset();
+      invite = newInvite();
+      server.closeAllConnections();
+      onChange();
+    },
     stop: () =>
       new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));

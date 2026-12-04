@@ -107,8 +107,17 @@ try {
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
-  assert.equal(jsQR(new Uint8ClampedArray(qr.data), qr.info.width, qr.info.height)?.data, url);
-  if (screenshots) await owner.screenshot({ path: path.join(screenshots, 'desktop.png') });
+  const pairingUrl = jsQR(new Uint8ClampedArray(qr.data), qr.info.width, qr.info.height)?.data;
+  assert(
+    pairingUrl &&
+      new URL(pairingUrl).origin === url &&
+      new URL(pairingUrl).searchParams.has('token'),
+  );
+  if (screenshots)
+    await owner.screenshot({
+      path: path.join(screenshots, 'desktop.png'),
+      mask: [owner.locator('.qr')],
+    });
   await owner.getByRole('button', { name: 'Settings', exact: true }).click();
   assert(await owner.getByLabel('Sharing port').isDisabled());
   await owner.getByRole('button', { name: 'Share', exact: true }).click();
@@ -117,7 +126,7 @@ try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()),
     false,
   );
-  assert.equal((await fetch(url + '/api/filelist')).status, 200);
+  assert.equal((await fetch(url + '/api/filelist')).status, 403);
   // Open a second sandboxed browser window with ordinary browser privileges.
   const visitorReady = app.waitForEvent('window');
   await app.evaluate(async ({ BrowserWindow }, url) => {
@@ -128,7 +137,7 @@ try {
       webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true },
     });
     await win.loadURL(url);
-  }, url);
+  }, pairingUrl);
   const visitor = await visitorReady;
   visitor.setDefaultTimeout(10000);
   await visitor.getByRole('link', { name: filename, exact: false }).first().waitFor();

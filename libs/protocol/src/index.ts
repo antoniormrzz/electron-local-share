@@ -13,10 +13,13 @@ export interface Settings {
 export interface DesktopState {
   settings: Settings;
   url: string | null;
+  pairingUrl?: string;
   issue: string | null;
 }
 
 export interface DesktopApi {
+  onState(callback: (value: DesktopState) => void): () => void;
+  reset(): Promise<DesktopState>;
   state(): Promise<DesktopState>;
   chooseFolder(): Promise<string | null>;
   save(port: number, folder: string): Promise<DesktopState>;

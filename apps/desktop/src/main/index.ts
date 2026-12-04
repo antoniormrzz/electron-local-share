@@ -1,3 +1,4 @@
+import { Pairings } from './pairings.ts';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, Tray } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { lstat, readdir } from 'node:fs/promises';
@@ -15,6 +16,12 @@ let tray: Tray;
 let state: DesktopState;
 let listener: Awaited<ReturnType<typeof startShare>> | undefined;
 let pendingFolder: string | undefined;
+let pairs: Pairings;
+function publish() {
+  if (listener) state.pairingUrl = listener.pairingUrl;
+  else delete state.pairingUrl;
+  if (window && !window.isDestroyed()) window.webContents.send('share:changed', state);
+}
 let quitting = false;
 let queue = Promise.resolve();
 
@@ -50,6 +57,7 @@ async function stop() {
   if (listener) await listener.stop();
   listener = undefined;
   state.url = null;
+  publish();
   return state;
 }
 
@@ -57,6 +65,7 @@ app
   .whenReady()
   .then(async () => {
     const userData = app.getPath('userData');
+    pairs = new Pairings(userData);
     state = await loadSettings(userData, app.getPath('appData'), app.getPath('home'));
     const remote = app.isPackaged
       ? path.join(process.resourcesPath, 'remote')
@@ -104,6 +113,11 @@ app
     );
     tray.on('click', showWindow);
     app.on('activate', showWindow);
+    handle('share:reset', () => {
+      if (listener) listener.reset();
+      else pairs.reset();
+      return state;
+    });
     handle('share:state', () => state);
     handle('share:choose', async () => {
       requireStopped();
@@ -135,8 +149,16 @@ app
     handle('share:start', async () => {
       if (listener || state.issue) return state;
       try {
-        listener = await startShare(state.settings.folder, state.settings.port, remote);
+        listener = await startShare(
+          state.settings.folder,
+          state.settings.port,
+          remote,
+          undefined,
+          pairs,
+          publish,
+        );
         state.url = listener.url;
+        publish();
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code === 'EADDRINUSE')

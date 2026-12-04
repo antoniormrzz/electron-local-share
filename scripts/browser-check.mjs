@@ -25,7 +25,7 @@ try {
     downloadsPath: temp,
   });
   const page = browser.pages()[0];
-  await page.goto(server.url);
+  await page.goto(server.pairingUrl);
   await page.getByText('Example.txt', { exact: true }).waitFor();
   await page.getByRole('searchbox').fill('missing');
   await page.getByText('No filenames match your search.').waitFor();
