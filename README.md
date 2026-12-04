@@ -4,7 +4,9 @@ Share one folder from a computer with browsers on the same Wi-Fi. Visitors can s
 
 1. **Choose a folder** in Givetron’s desktop Settings. On a fresh install the default is `~/givetronshare` on port `3000`.
 2. **Start sharing.** Givetron displays the live address and a QR code. Closing the window keeps the share running in the tray.
-3. **Scan and open** on another device connected to the same network. Anyone who can reach the address while sharing is on can read the files directly inside that folder. Select **Stop sharing** to disconnect visitors and end active transfers.
+3. **Scan and open** on another device connected to the same network. Scan the one-use pairing QR or open the pairing URL once. A remembered browser can use the short URL or direct file links. Reset connections to require everyone to pair again. Changing the shared folder preserves pairings. Select **Stop sharing** to disconnect visitors and end active transfers.
+
+Browse subfolders, search the current folder, and preview supported images and videos. The viewer follows the device theme. Dotfiles are hidden by default. Rename and delete are independent desktop permissions, both off initially. Changing either permission updates connected browsers immediately.
 
 ![Givetron’s desktop sharing window](website/assets/desktop.webp)
 
@@ -19,7 +21,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`pnpm make` creates the installer or archive for your current operating system and architecture in `apps/desktop/out/make/`. Use `pnpm package` for an unpacked app and `pnpm smoke` to exercise it with a temporary profile. The development build and installed app both start with sharing off.
+`pnpm make` creates the installer or archive for your current operating system and architecture in `apps/desktop/out/make/`. Use `pnpm package` for an unpacked app. `pnpm smoke` exercises the viewer in headless Chrome with repository-local fixtures. The development build and installed app both start with sharing off.
 
 ## Development
 

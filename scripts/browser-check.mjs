@@ -12,11 +12,18 @@ try {
   const folder = path.join(temp, 'share');
   await mkdir(folder);
   await writeFile(path.join(folder, 'Example.txt'), 'Quiet browser test');
+  const resources = process.env.GIVETRON_PACKAGED_RESOURCES;
   server = await startShare(
     folder,
     0,
-    fileURLToPath(new URL('../apps/remote/dist', import.meta.url)),
+    resources
+      ? path.join(resources, 'remote')
+      : fileURLToPath(new URL('../apps/remote/dist', import.meta.url)),
     '127.0.0.1',
+    undefined,
+    undefined,
+    undefined,
+    resources ? path.join(resources, 'givetron-edit') : undefined,
   );
   browser = await chromium.launchPersistentContext(path.join(temp, 'profile'), {
     channel: 'chrome',

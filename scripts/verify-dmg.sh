@@ -2,7 +2,8 @@
 set -euo pipefail
 image=$1
 hdiutil verify "$image"
-mountpoint=$(mktemp -d)
+mkdir -p .test-work
+mountpoint=$(mktemp -d "$PWD/.test-work/mount-XXXXXX")
 trap 'rmdir "$mountpoint"' EXIT
 hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$image"
 trap 'hdiutil detach "$mountpoint" && rmdir "$mountpoint"' EXIT
@@ -14,4 +15,8 @@ case "$image" in
   *-x64.dmg) lipo -verify_arch x86_64 "$binary" ;;
   *) echo "Unknown DMG architecture" >&2; exit 1 ;;
 esac
-node scripts/smoke.mjs "$binary"
+if [[ ${2:-} == --headless ]]; then
+  GIVETRON_PACKAGED_RESOURCES="$app/Contents/Resources" node scripts/browser-check.mjs
+else
+  node scripts/smoke.mjs "$binary"
+fi

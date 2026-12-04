@@ -2,7 +2,9 @@
 
 ## Local development
 
-Use Node 24.22.3 and pnpm 12.26.0. From the repository root, run `pnpm install --frozen-lockfile`, then `pnpm dev`. On macOS, run `pnpm make` and open the DMG in `apps/desktop/out/make/`. To test an unpacked build, run `pnpm package` followed by `pnpm smoke`. Smoke tests use a temporary profile and shared folder and clean them up after quitting.
+Use Node 24.22.3 and pnpm 12.26.0. From the repository root, run `pnpm install --frozen-lockfile`, then `pnpm dev`. On macOS, run `pnpm make` and open the DMG in `apps/desktop/out/make/`. Run `pnpm smoke` for the headless viewer check (requires Chrome). To exercise the native shell explicitly, run `pnpm package` followed by `pnpm smoke:native`.
+
+The file-editing helper is built locally with Xcode Command Line Tools on macOS, clang-cl and the Windows SDK on Windows, or a C compiler and Linux UAPI headers on Linux. Linux editing requires openat2 and Landlock ABI 2 or later. When the kernel or filesystem cannot enforce the checks, the operation fails.
 
 For Linux package builds, install the usual Electron desktop runtime libraries plus `fakeroot`, `dpkg-dev`, and `rpm`. The package verification script also uses `cpio`, `rpm2cpio`, `xvfb`, and `xauth`. macOS DMG generation uses the Xcode command-line tools. The two pnpm patches adapt the DMG maker to image-size 2 and node-gyp to tar 8.
 
@@ -19,17 +21,17 @@ The macOS apps use ad hoc signatures. Gatekeeper can require approval under Syst
 
 ## Using the share
 
-Sharing starts off after every launch. Choose a readable folder in Settings and a free port from 1 through 65535. Stop before changing either value. Start, then scan the QR code or enter the displayed address in an ordinary browser. Both devices need a network that permits them to reach each other. If a phone cannot connect, check the desktop firewall and guest Wi-Fi client isolation.
+Sharing starts off after every launch. Choose a readable folder in Settings and a free port from 1 through 65535. Stop before changing either value. Start, then scan the pairing QR or open the pairing URL. Each successful scan rotates the invitation. A paired browser can use the short URL on that host until reset or cookie expiry. Both devices need a network that permits them to reach each other. If a phone cannot connect, check the desktop firewall and guest Wi-Fi client isolation.
 
 A fresh profile creates the dedicated home subdirectory `givetronshare`. Upgrade import checks the current user-data directory and the original `Givetron Home` and `givetron` application-data directories for `givetronhome.json`. A valid port and folder are copied into the new profile. A missing or invalid saved folder requires a selection in Settings. The original preferences remain available.
 
-Files are shared read-only, one directory deep. The desktop does not follow file symlinks. Downloads use attachment disposition. Recognized audio, video, image and plain-text types can open inline. Playable formats depend on the browser. Stop or Quit interrupts active transfers.
+Visitors can browse subfolders. Dotfiles are hidden by default. Rename and delete each require desktop permission. A delete confirmation displays the relative path. Deleting a link removes its directory entry. Folder deletion is unavailable. Downloads use attachment disposition. Recognized audio, video, image and plain-text types can open inline. Playable formats depend on the browser. Stop or Quit interrupts active transfers.
 
 ## Verifying and releasing
 
-Run the quality commands in the README. Run `node scripts/checksums.mjs` after local makes to write `apps/desktop/out/make/SHA256SUMS`. From that directory, `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` verifies the outputs. On macOS, `bash scripts/verify-dmg.sh <file.dmg>` checks the architecture and signature, mounts the image read-only, exercises the app and ejects it. On Linux, `bash scripts/verify-linux.sh` checks the architecture recorded in each package and exercises the binaries extracted from both package formats. On Windows, extract the ZIP and pass its executable path to `node scripts/smoke.mjs`.
+Run the quality commands in the README. Run `node scripts/checksums.mjs` after local makes to write `apps/desktop/out/make/SHA256SUMS`. From that directory, `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` verifies the outputs. On macOS, `bash scripts/verify-dmg.sh <file.dmg>` checks the architecture and signature, mounts the image read-only, exercises the app and ejects it. Append `--headless` to verify the packaged viewer and edit helper without opening Electron. On Linux, `bash scripts/verify-linux.sh` checks the architecture recorded in each package and exercises the binaries extracted from both package formats. On Windows, extract the ZIP and pass its executable path to `node scripts/smoke.mjs`.
 
-The release workflow defines five native build jobs and seven artifacts. A manual workflow run produces test artifacts only. A version tag must match the root and desktop manifests and have a corresponding release note in `docs/releases/`. A tag run stages all seven uniquely named artifacts, generates SHA256SUMS, and prepares a draft. An annotated tag with the exact standalone line `Publish-Release: true` opts into publication. Run the tag checker locally with `node apps/desktop/scripts/verify-release-tag.mjs v2.0.0`.
+The release workflow defines five native build jobs and seven artifacts. A manual workflow run produces test artifacts only. A version tag must match the root and desktop manifests and have a corresponding release note in `docs/releases/`. A tag run stages all seven uniquely named artifacts, generates SHA256SUMS, and prepares a draft. An annotated tag with the exact standalone line `Publish-Release: true` opts into publication. Run the tag checker locally with `node apps/desktop/scripts/verify-release-tag.mjs v2.1.0`.
 
 ## Website
 

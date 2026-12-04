@@ -313,6 +313,12 @@ export async function startShare(
             res.status(503).json({ error: 'File editing is unavailable.' });
             return;
           }
+          if (result.status === 3) {
+            res
+              .status(503)
+              .json({ error: 'This desktop cannot enforce folder isolation for file edits.' });
+            return;
+          }
           if (result.status !== 0) throw new Error();
           revision++;
           broadcast();

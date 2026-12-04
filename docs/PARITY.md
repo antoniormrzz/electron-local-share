@@ -1,4 +1,21 @@
-# Givetron 2.0 verification
+# Givetron verification
+
+## 2.1 checkpoint results
+
+The December 5, 2026 run passed all 17 integration tests on Apple silicon and in an emulated Debian ARM64 guest with Landlock enabled. The tests used generated fixtures and a small checked-in WebM. Headless Chrome exercised the built viewer at phone and desktop widths.
+
+| Area                    | Checks performed                                                                                                                                                                                                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pairing and connections | Unpaired viewer, asset, direct file, download, HEAD and range requests were denied. A one-use scan issued a remembered cookie. Changing roots preserved the pairing. Reset revoked it and disconnected live viewers. Stop interrupted an active transfer.                                                               |
+| Viewer and settings     | Two WebSocket clients received policy snapshots and updates. The headless viewer closed open edit dialogs when permission was revoked. Search applied 250 ms after the final keystroke. The file area stayed on a solid background in both color schemes.                                                               |
+| Browsing and previews   | Nested folders, browser Back, literal encoded names, hidden entries and directory links were exercised. The browser drew image and video frames into canvases. The fixture tree was unchanged after previewing.                                                                                                         |
+| Rename and delete       | Tested portable names, byte limits, collision refusal, concurrent requests, stale entries, permission and origin checks, and directory refusal. Removing regular and broken symlinks or a shortcut preserved the sentinel outside the shared folder. Replacing a parent directory with a link did not redirect an edit. |
+| Local package           | Built the 2.1 Apple silicon DMG, verified its checksum, executable architecture and ad hoc signature, then mounted it read-only. Headless Chrome exercised its bundled viewer and the signed app’s bundled edit helper with a test server.                                                                              |
+| Dependencies and assets | Format, lint, typecheck, build and npm audit passed. The registry check found Express 5.3.0 current. TypeScript remains at 6.0.3. Website captures use the built renderers with synthetic owner state and a disposable share.                                                                                           |
+
+The Windows helper cross-compiled to x64. Its native file and junction behavior, the Windows and Intel macOS desktop apps, physical phone scanning and playback, and OS login/tray integration for 2.1 still need device checks. A LinuxKit kernel with Landlock disabled refused edits. A Debian kernel with Landlock enabled passed the same fixture suite.
+
+## Historical 2.0 verification
 
 The behavioral reference is Givetron commit `829a05e`. The local verification run on December 5, 2026 used Node 24.22.3, pnpm 12.26.0, Electron 45.6.1, Forge 8.0.1, and Vite 8.4.1. The first packaged checkpoint downloaded a file through the bundled browser interface and compared its SHA-256 with the source, before the design and distribution pass.
 

@@ -1,9 +1,9 @@
 {
   "name": "givetron",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
-  "description": "Read-only file sharing over the local network.",
+  "description": "Paired folder sharing over the local network.",
   "author": "Antonio Ramirez",
   "homepage": "https://givetron.netlify.app",
   "repository": {

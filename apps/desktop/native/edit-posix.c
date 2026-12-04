@@ -73,7 +73,8 @@ int main(int argc, char **argv) {
     int root = open(argv[1], O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
     struct stat base, item;
     if (root < 0 || fstat(root, &base) || (uintmax_t)base.st_dev != strtoumax(argv[2], NULL, 10) ||
-        (uintmax_t)base.st_ino != strtoumax(argv[3], NULL, 10) || confine(root, argv[1])) return 2;
+        (uintmax_t)base.st_ino != strtoumax(argv[3], NULL, 10)) return 2;
+    if (confine(root, argv[1])) return 3;
     int parent = root;
     char *leaf = argv[4], *slash;
     while ((slash = strchr(leaf, '/'))) {
