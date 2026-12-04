@@ -1,79 +1,199 @@
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,rename,unlink,symlink,utimes,rm,readFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {
+  mkdtemp,
+  mkdir,
+  writeFile,
+  rename,
+  unlink,
+  symlink,
+  utimes,
+  rm,
+  readFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import {startShare} from '../src/main/share.ts';
-import {loadSettings,saveSettings} from '../src/main/settings.ts';
-import {searchFiles} from '../../../libs/protocol/src/index.ts';
+import { startShare } from '../src/main/share.ts';
+import { loadSettings, saveSettings } from '../src/main/settings.ts';
+import { searchFiles } from '../../../libs/protocol/src/index.ts';
 
-async function fixture(t){
-  const temp=await mkdtemp(path.join(tmpdir(),'givetron-unit-'));
-  const folder=path.join(temp,'share'),assets=path.join(temp,'assets');
-  await mkdir(folder);await mkdir(assets);await writeFile(path.join(assets,'index.html'),'Givetron browser');
-  t.after(()=>rm(temp,{recursive:true,force:true}));
+async function fixture(t) {
+  const temp = await mkdtemp(path.join(tmpdir(), 'givetron-unit-'));
+  const folder = path.join(temp, 'share'),
+    assets = path.join(temp, 'assets');
+  await mkdir(folder);
+  await mkdir(assets);
+  await writeFile(path.join(assets, 'index.html'), 'Givetron browser');
+  t.after(() => rm(temp, { recursive: true, force: true }));
   let listener;
-  async function start(port=0){listener=await startShare(folder,port,assets,'127.0.0.1');return listener.url;}
-  async function stop(){await listener?.stop();listener=undefined;}
+  async function start(port = 0) {
+    listener = await startShare(folder, port, assets, '127.0.0.1');
+    return listener.url;
+  }
+  async function stop() {
+    await listener?.stop();
+    listener = undefined;
+  }
   t.after(stop);
-  return {folder,assets,temp,start,stop};
+  return { folder, assets, temp, start, stop };
 }
-test('flat sorted listing, literal encoded names, search, range and explicit download',async t=>{
-  const f=await fixture(t);const url=await f.start();
-  assert.deepEqual(await (await fetch(url+'/api/filelist')).json(),[]);
-  const name='Notes %20 + café #.txt';
-  await mkdir(path.join(f.folder,'A folder'));
-  await writeFile(path.join(f.folder,'older.html'),'<title>notes</title>');
-  await utimes(path.join(f.folder,'older.html'),1,1);
-  const bytes=Buffer.from('A recorded note.');await writeFile(path.join(f.folder,name),bytes);
-  const list=await (await fetch(url+'/api/filelist')).json();
-  assert.deepEqual(list.map(f=>f.name),[name,'older.html']);
-  assert.deepEqual(searchFiles(list,'NOtEs'),[list[0]]);assert.equal(list[0].url,encodeURIComponent(name));
-  const link=url+'/api/file/'+list[0].url;
-  const response=await fetch(link);assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
-  assert.match((await fetch(link+'?download=1',{method:'HEAD'})).headers.get('content-disposition'),/^attachment/);
-  assert.match((await fetch(url+'/api/file/older.html')).headers.get('content-disposition'),/^attachment/);
-  for(const [range,start,end] of [['bytes=2-5',2,5],['bytes=-3',bytes.length-3,bytes.length-1],['bytes=3-',3,bytes.length-1]]){
-    const chunk=await fetch(link,{headers:{range}});assert.equal(chunk.status,206);
-    assert.equal(chunk.headers.get('content-range'),`bytes ${start}-${end}/${bytes.length}`);
-    assert.deepEqual(Buffer.from(await chunk.arrayBuffer()),bytes.subarray(start,end+1));
+test('flat sorted listing, literal encoded names, search, range and explicit download', async (t) => {
+  const f = await fixture(t);
+  const url = await f.start();
+  assert.deepEqual(await (await fetch(url + '/api/filelist')).json(), []);
+  const name = 'Notes %20 + café #.txt';
+  await mkdir(path.join(f.folder, 'A folder'));
+  await writeFile(path.join(f.folder, 'older.html'), '<title>notes</title>');
+  await utimes(path.join(f.folder, 'older.html'), 1, 1);
+  const bytes = Buffer.from('A recorded note.');
+  await writeFile(path.join(f.folder, name), bytes);
+  const list = await (await fetch(url + '/api/filelist')).json();
+  assert.deepEqual(
+    list.map((f) => f.name),
+    [name, 'older.html'],
+  );
+  assert.deepEqual(searchFiles(list, 'NOtEs'), [list[0]]);
+  assert.equal(list[0].url, encodeURIComponent(name));
+  const link = url + '/api/file/' + list[0].url;
+  const response = await fetch(link);
+  assert.equal(response.status, 200);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+  assert.match(
+    (await fetch(link + '?download=1', { method: 'HEAD' })).headers.get('content-disposition'),
+    /^attachment/,
+  );
+  assert.match(
+    (await fetch(url + '/api/file/older.html')).headers.get('content-disposition'),
+    /^attachment/,
+  );
+  for (const [range, start, end] of [
+    ['bytes=2-5', 2, 5],
+    ['bytes=-3', bytes.length - 3, bytes.length - 1],
+    ['bytes=3-', 3, bytes.length - 1],
+  ]) {
+    const chunk = await fetch(link, { headers: { range } });
+    assert.equal(chunk.status, 206);
+    assert.equal(chunk.headers.get('content-range'), `bytes ${start}-${end}/${bytes.length}`);
+    assert.deepEqual(Buffer.from(await chunk.arrayBuffer()), bytes.subarray(start, end + 1));
   }
-  const unsatisfied=await fetch(link,{headers:{range:'bytes=200-300'}});assert.equal(unsatisfied.status,416);
-  assert.equal(unsatisfied.headers.get('content-range'),`bytes */${bytes.length}`);
-  await unlink(path.join(f.folder,name));assert.equal((await fetch(link)).status,404);
-  const legacy=await fetch(url+'/settings',{redirect:'manual'});assert.equal(legacy.headers.get('location'),'/files');
+  const unsatisfied = await fetch(link, { headers: { range: 'bytes=200-300' } });
+  assert.equal(unsatisfied.status, 416);
+  assert.equal(unsatisfied.headers.get('content-range'), `bytes */${bytes.length}`);
+  await unlink(path.join(f.folder, name));
+  assert.equal((await fetch(link)).status, 404);
+  const legacy = await fetch(url + '/settings', { redirect: 'manual' });
+  assert.equal(legacy.headers.get('location'), '/files');
 });
 
-test('declines linked entries and a replaced root',async t=>{
-  const f=await fixture(t);const url=await f.start();
-  if(process.platform!=='win32'){
-    await symlink(path.join(f.assets,'index.html'),path.join(f.folder,'shortcut'));
-    assert.deepEqual(await (await fetch(url+'/api/filelist')).json(),[]);
-    assert.equal((await fetch(url+'/api/file/shortcut')).status,404);
+test('declines linked entries and a replaced root', async (t) => {
+  const f = await fixture(t);
+  const url = await f.start();
+  if (process.platform !== 'win32') {
+    await symlink(path.join(f.assets, 'index.html'), path.join(f.folder, 'shortcut'));
+    assert.deepEqual(await (await fetch(url + '/api/filelist')).json(), []);
+    assert.equal((await fetch(url + '/api/file/shortcut')).status, 404);
   }
-  await rename(f.folder,f.folder+'-old');await mkdir(f.folder);await writeFile(path.join(f.folder,'later.txt'),'new');
-  assert.equal((await fetch(url+'/api/filelist')).status,503);assert.equal((await fetch(url+'/api/file/later.txt')).status,404);
+  await rename(f.folder, f.folder + '-old');
+  await mkdir(f.folder);
+  await writeFile(path.join(f.folder, 'later.txt'), 'new');
+  assert.equal((await fetch(url + '/api/filelist')).status, 503);
+  assert.equal((await fetch(url + '/api/file/later.txt')).status, 404);
 });
 
-test('conflict, retry, cancelled transfer, stop and restart on same port',async t=>{
-  const f=await fixture(t);const url=await f.start();const port=Number(new URL(url).port);
-  await assert.rejects(startShare(f.folder,port,f.assets,'127.0.0.1'),{code:'EADDRINUSE'});
-  await writeFile(path.join(f.folder,'stream.bin'),Buffer.alloc(12*1024*1024));
-  const link=url+'/api/file/stream.bin';
-  const controller=new AbortController();const client=await fetch(link,{signal:controller.signal});controller.abort();await assert.rejects(client.arrayBuffer());
-  const next=await fetch(link);await f.stop();await assert.rejects(next.arrayBuffer());
-  await assert.rejects(fetch(url));assert.equal(await f.start(port),url);assert.equal((await fetch(url)).status,200);
+test('conflict, retry, cancelled transfer, stop and restart on same port', async (t) => {
+  const f = await fixture(t);
+  const url = await f.start();
+  const port = Number(new URL(url).port);
+  await assert.rejects(startShare(f.folder, port, f.assets, '127.0.0.1'), { code: 'EADDRINUSE' });
+  await writeFile(path.join(f.folder, 'stream.bin'), Buffer.alloc(12 * 1024 * 1024));
+  const link = url + '/api/file/stream.bin';
+  const controller = new AbortController();
+  const client = await fetch(link, { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(client.arrayBuffer());
+  const next = await fetch(link);
+  await f.stop();
+  await assert.rejects(next.arrayBuffer());
+  await assert.rejects(fetch(url));
+  assert.equal(await f.start(port), url);
+  assert.equal((await fetch(url)).status, 200);
 });
 
-test('fresh defaults, upgrade, persistence and invalid legacy preferences',async t=>{
-  const f=await fixture(t);const home=path.join(f.temp,'home');await mkdir(home);
-  const appData=path.join(f.temp,'appdata'),user=path.join(appData,'Givetron'),legacy=path.join(appData,'Givetron Home');
-  const fresh=await loadSettings(user,appData,home);assert.deepEqual(fresh.settings,{port:3000,folder:path.join(home,'givetronshare')});assert.equal(fresh.url,null);
-  await rm(user,{recursive:true});await mkdir(legacy,{recursive:true});
-  const old=path.join(legacy,'givetronhome.json');await writeFile(old,JSON.stringify({settings:{filesPath:[{path:f.folder}],port:4567}}));
-  assert.deepEqual((await loadSettings(user,appData,home)).settings,{port:4567,folder:f.folder});
-  await saveSettings(user,{port:4568,folder:f.folder});assert.equal((await loadSettings(user,appData,home)).settings.port,4568);
-  assert.equal(JSON.parse(await readFile(old)).settings.port,4567);
-  await rename(f.folder,f.folder+'-moved');const missing=await loadSettings(user,appData,home);assert(missing.issue);assert.equal(missing.settings.folder,f.folder);
-  await rm(user,{recursive:true});await writeFile(old,'{"settings":{}}');const invalid=await loadSettings(user,appData,home);assert(invalid.issue);assert.equal(invalid.settings.folder,'');
+test('fresh defaults, upgrade, persistence and invalid legacy preferences', async (t) => {
+  const f = await fixture(t);
+  const home = path.join(f.temp, 'home');
+  await mkdir(home);
+  const appData = path.join(f.temp, 'appdata'),
+    user = path.join(appData, 'Givetron'),
+    legacy = path.join(appData, 'Givetron Home');
+  const fresh = await loadSettings(user, appData, home);
+  assert.deepEqual(fresh.settings, { port: 3000, folder: path.join(home, 'givetronshare') });
+  assert.equal(fresh.url, null);
+  await rm(user, { recursive: true });
+  await mkdir(legacy, { recursive: true });
+  const old = path.join(legacy, 'givetronhome.json');
+  await writeFile(
+    old,
+    JSON.stringify({ settings: { filesPath: [{ path: f.folder }], port: 4567 } }),
+  );
+  assert.deepEqual((await loadSettings(user, appData, home)).settings, {
+    port: 4567,
+    folder: f.folder,
+  });
+  await saveSettings(user, { port: 4568, folder: f.folder });
+  assert.equal((await loadSettings(user, appData, home)).settings.port, 4568);
+  assert.equal(JSON.parse(await readFile(old)).settings.port, 4567);
+  await rename(f.folder, f.folder + '-moved');
+  const missing = await loadSettings(user, appData, home);
+  assert(missing.issue);
+  assert.equal(missing.settings.folder, f.folder);
+  await rm(user, { recursive: true });
+  await writeFile(old, '{"settings":{}}');
+  const invalid = await loadSettings(user, appData, home);
+  assert(invalid.issue);
+  assert.equal(invalid.settings.folder, '');
+});
+
+test('lowercase legacy profile and concurrent writes preserve complete settings', async (t) => {
+  const f = await fixture(t);
+  const oldProfile = path.join(f.temp, 'givetron');
+  const newProfile = path.join(f.temp, 'Givetron profile');
+  await mkdir(oldProfile);
+  await writeFile(
+    path.join(oldProfile, 'givetronhome.json'),
+    JSON.stringify({ settings: { port: 4082, filesPath: [{ path: f.folder }] } }),
+  );
+  assert.deepEqual((await loadSettings(newProfile, f.temp, f.temp)).settings, {
+    port: 4082,
+    folder: f.folder,
+  });
+  const alternatives = [
+    { port: 3124, folder: f.folder },
+    { port: 4123, folder: f.assets },
+  ];
+  await Promise.all(alternatives.map((settings) => saveSettings(newProfile, settings)));
+  const saved = (await loadSettings(newProfile, f.temp, f.temp)).settings;
+  assert(
+    alternatives.some(
+      (settings) => settings.port === saved.port && settings.folder === saved.folder,
+    ),
+  );
+});
+
+test('browser media metadata agrees with the streamed content type', async (t) => {
+  const f = await fixture(t);
+  await writeFile(path.join(f.folder, 'recording.aac'), Buffer.alloc(0));
+  await writeFile(path.join(f.folder, 'clip.webm'), Buffer.alloc(0));
+  const url = await f.start();
+  const files = await (await fetch(url + '/api/filelist')).json();
+  for (const [name, kind] of [
+    ['recording.aac', 'audio'],
+    ['clip.webm', 'video'],
+  ]) {
+    const file = files.find((entry) => entry.name === name);
+    assert.equal(file.media, kind);
+    const head = await fetch(url + '/api/file/' + file.url, { method: 'HEAD' });
+    assert.equal(head.headers.get('content-type').split('/')[0], kind);
+    assert.equal(head.headers.get('content-length'), '0');
+  }
 });

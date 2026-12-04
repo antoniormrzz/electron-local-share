@@ -7,13 +7,17 @@ import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import express from 'express';
+import { lookup } from 'mime-types';
 import type { Request, Response } from 'express';
 import type { SharedFile } from '@givetron/protocol';
 
 export function lanAddress() {
   const candidates = Object.entries(networkInterfaces()).flatMap(([name, addresses]) =>
-    (addresses ?? []).filter(a => a.family === 'IPv4' && !a.internal).map(a => ({name, address:a.address})));
-  const physical = candidates.find(a => /^(en\d|eth|wlan|wi-fi|ethernet|wlp|enp)/i.test(a.name));
+    (addresses ?? [])
+      .filter((a) => a.family === 'IPv4' && !a.internal)
+      .map((a) => ({ name, address: a.address })),
+  );
+  const physical = candidates.find((a) => /^(en\d|eth|wlan|wi-fi|ethernet|wlp|enp)/i.test(a.name));
   const address = (physical ?? candidates[0])?.address;
   if (!address) throw new Error('Connect to the local network, then try Start again.');
   return address;
@@ -26,87 +30,187 @@ function readableSize(bytes: number) {
 }
 
 function safeName(name: string) {
-  return !!name && name !== '.' && name !== '..' && !/[\/\0]/.test(name) &&
-    (process.platform !== 'win32' || (!/[\\:<>|"?*\x00-\x1f]/.test(name) && !/[. ]$/.test(name) && !/^(con|prn|aux|nul|(?:com|lpt)[0-9])(?:\.|$)/i.test(name)));
+  return (
+    !!name &&
+    name !== '.' &&
+    name !== '..' &&
+    !/[\/\0]/.test(name) &&
+    (process.platform !== 'win32' ||
+      (!/[\\:<>|"?*\x00-\x1f]/.test(name) &&
+        !/[. ]$/.test(name) &&
+        !/^(con|prn|aux|nul|(?:com|lpt)[0-9])(?:\.|$)/i.test(name)))
+  );
 }
 
-function sameFile(a: Stats, b: Stats) { return a.dev === b.dev && a.ino === b.ino; }
+function sameFile(a: Stats, b: Stats) {
+  return a.dev === b.dev && a.ino === b.ino;
+}
 
 function byteRange(header: string, size: number) {
   const match = /^bytes=(\d*)-(\d*)$/.exec(header);
   if (!match || (!match[1] && !match[2]) || !size) return null;
   const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
   const end = match[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
-  return Number.isSafeInteger(start) && Number.isSafeInteger(end) && start <= end && start < size ? {start,end} : null;
+  return Number.isSafeInteger(start) && Number.isSafeInteger(end) && start <= end && start < size
+    ? { start, end }
+    : null;
 }
 
-const inlineTypes: Record<string,string> = {
-  '.mp3':'audio/mpeg','.m4a':'audio/mp4','.wav':'audio/wav','.flac':'audio/flac','.ogg':'audio/ogg','.opus':'audio/ogg',
-  '.mp4':'video/mp4','.m4v':'video/mp4','.webm':'video/webm','.mov':'video/quicktime',
-  '.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.gif':'image/gif','.webp':'image/webp','.txt':'text/plain; charset=utf-8',
-};
+function inlineType(name: string) {
+  const mime = lookup(name);
+  if (!mime) return undefined;
+  if (mime.startsWith('audio/') || mime.startsWith('video/')) return mime;
+  if (
+    ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/bmp'].includes(mime)
+  )
+    return mime;
+  if (mime === 'text/plain') return 'text/plain; charset=utf-8';
+  return undefined;
+}
 
-export async function startShare(folder: string, port: number, assets: string, host = lanAddress()) {
+export async function startShare(
+  folder: string,
+  port: number,
+  assets: string,
+  host = lanAddress(),
+) {
+  const selected = await lstat(folder);
+  if (!selected.isDirectory()) throw new Error('Choose an available folder in Settings.');
   const root = await realpath(folder);
   const original = await stat(root);
-  if (!original.isDirectory()) throw new Error('Choose an available folder in Settings.');
+  if (!original.isDirectory() || !sameFile(original, selected))
+    throw new Error('Choose an available folder in Settings.');
   await readdir(root);
   async function checkRoot() {
     const current = await lstat(root);
-    if (!current.isDirectory() || !sameFile(original,current) || await realpath(root) !== root) throw new Error('Folder changed');
+    if (!current.isDirectory() || !sameFile(original, current) || (await realpath(root)) !== root)
+      throw new Error('Folder changed');
   }
   const app = express();
   app.disable('x-powered-by');
-  app.use((_req,res,next) => {res.set({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store'}); next();});
-  app.get('/api/filelist', async (_req,res) => {
+  app.use((_req, res, next) => {
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Cache-Control': 'no-store',
+    });
+    next();
+  });
+  app.get('/api/filelist', async (_req, res) => {
     try {
       await checkRoot();
-      const entries = await readdir(root, {withFileTypes:true});
-      const files: (SharedFile & {mtime:number})[] = [];
+      const entries = await readdir(root, { withFileTypes: true });
+      const files: (SharedFile & { mtime: number })[] = [];
       for (const entry of entries) {
         if (!entry.isFile() || !safeName(entry.name)) continue;
-        const info = await lstat(path.join(root,entry.name)).catch(() => null);
-        if (info?.isFile()) files.push({name:entry.name, size:readableSize(info.size), url:encodeURIComponent(entry.name), mtime:info.mtimeMs});
+        const info = await lstat(path.join(root, entry.name)).catch(() => null);
+        if (info?.isFile()) {
+          const mime = inlineType(entry.name);
+          files.push({
+            ...(mime?.startsWith('video/')
+              ? { media: 'video' as const }
+              : mime?.startsWith('audio/')
+                ? { media: 'audio' as const }
+                : {}),
+            name: entry.name,
+            size: readableSize(info.size),
+            url: encodeURIComponent(entry.name),
+            mtime: info.mtimeMs,
+          });
+        }
       }
       await checkRoot();
-      files.sort((a,b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
-      res.json(files.map(({name,size,url})=>({name,size,url})));
-    } catch { res.status(503).json({error:'Shared folder is unavailable.'}); }
+      files.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
+      res.json(files.map(({ name, size, url, media }) => ({ name, size, url, media })));
+    } catch {
+      res.status(503).json({ error: 'Shared folder is unavailable.' });
+    }
   });
-  async function serveFile(req:Request,res:Response) {
-    const name=req.params.filename;
-    if (typeof name !== 'string' || !safeName(name)) {res.sendStatus(404);return;}
-    let handle:FileHandle | undefined;
+  async function serveFile(req: Request, res: Response) {
+    const name = req.params.filename;
+    if (typeof name !== 'string' || !safeName(name)) {
+      res.sendStatus(404);
+      return;
+    }
+    let handle: FileHandle | undefined;
     try {
       await checkRoot();
-      const full = path.join(root,name);
+      const full = path.join(root, name);
       const before = await lstat(full);
-      if (!before.isFile()) {res.sendStatus(404);return;}
-      handle = await open(full, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+      if (!before.isFile()) {
+        res.sendStatus(404);
+        return;
+      }
+      handle = await open(
+        full,
+        constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+      );
       const info = await handle.stat();
       await checkRoot();
-      if (!info.isFile() || !sameFile(info,before) || await realpath(full) !== full || !sameFile(info,await lstat(full))) {res.sendStatus(404);return;}
-      const range = req.headers.range ? byteRange(req.headers.range,info.size) : undefined;
-      if (range === null) {res.set('Content-Range',`bytes */${info.size}`).sendStatus(416);return;}
-      const type = inlineTypes[path.extname(name).toLowerCase()];
+      if (
+        !info.isFile() ||
+        !sameFile(info, before) ||
+        (await realpath(full)) !== full ||
+        !sameFile(info, await lstat(full))
+      ) {
+        res.sendStatus(404);
+        return;
+      }
+      const range = req.headers.range ? byteRange(req.headers.range, info.size) : undefined;
+      if (range === null) {
+        res.set('Content-Range', `bytes */${info.size}`).sendStatus(416);
+        return;
+      }
+      const type = inlineType(name);
       if (!type || req.query.download === '1') res.attachment(name);
-      res.set({'Content-Type':type ?? 'application/octet-stream','Accept-Ranges':'bytes','Content-Length':String(range ? range.end-range.start+1 : info.size),'Content-Security-Policy':"sandbox; default-src 'none'"});
-      if (range) res.status(206).set('Content-Range',`bytes ${range.start}-${range.end}/${info.size}`);
-      if (req.method === 'HEAD' || !info.size) {res.end();return;}
-      await pipeline(handle.createReadStream({start:range?.start ?? 0,end:range?.end ?? info.size-1}),res);
+      res.set({
+        'Content-Type': type ?? 'application/octet-stream',
+        'Accept-Ranges': 'bytes',
+        'Content-Length': String(range ? range.end - range.start + 1 : info.size),
+      });
+      if (!type) res.set('Content-Security-Policy', "sandbox; default-src 'none'");
+      if (range)
+        res.status(206).set('Content-Range', `bytes ${range.start}-${range.end}/${info.size}`);
+      if (req.method === 'HEAD' || !info.size) {
+        res.end();
+        return;
+      }
+      const start = range?.start ?? 0,
+        end = range?.end ?? info.size - 1;
+      const stream = handle.createReadStream({ start, end });
+      stream.once('end', () => {
+        if (stream.bytesRead !== end - start + 1) res.destroy();
+      });
+      await pipeline(stream, res);
     } catch {
       if (!res.headersSent && !res.destroyed) res.sendStatus(404);
       else if (!res.destroyed) res.destroy();
-    } finally { await handle?.close(); }
+    } finally {
+      await handle?.close();
+    }
   }
-  app.get('/api/file/:filename',serveFile);
-  app.get('/settings',(_req,res)=>res.redirect('/files'));
-  app.get(['/','/files','/about'],(_req,res)=>res.sendFile(path.join(assets,'index.html')));
-  app.use(express.static(assets,{index:false,redirect:false}));
-  app.use((_req,res)=>res.sendStatus(404));
-  const server=createServer(app);
-  await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(port,host,()=>{server.off('error',reject);resolve();});});
-  const address=server.address();
-  if (!address || typeof address==='string') throw new Error('Could not determine the sharing address.');
-  return { url:`http://${host}:${address.port}`, stop:()=>new Promise<void>((resolve,reject)=>{server.close(err=>err?reject(err):resolve());server.closeAllConnections();}) };
+  app.get('/api/file/:filename', serveFile);
+  app.get('/settings', (_req, res) => res.redirect('/files'));
+  app.get(['/', '/files', '/about'], (_req, res) => res.sendFile(path.join(assets, 'index.html')));
+  app.use(express.static(assets, { index: false, redirect: false }));
+  app.use((_req, res) => res.sendStatus(404));
+  const server = createServer(app);
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string')
+    throw new Error('Could not determine the sharing address.');
+  return {
+    url: `http://${host}:${address.port}`,
+    stop: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+        server.closeAllConnections();
+      }),
+  };
 }

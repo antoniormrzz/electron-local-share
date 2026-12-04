@@ -1,0 +1,148 @@
+import { useEffect, useState } from 'react';
+import { searchFiles } from '@givetron/protocol';
+import type { SharedFile } from '@givetron/protocol';
+import './styles.css';
+
+export default function Browser() {
+  const about = location.pathname === '/about';
+  const [files, setFiles] = useState<SharedFile[]>([]);
+  const [query, setQuery] = useState('');
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const [playing, setPlaying] = useState<SharedFile | null>(null);
+  useEffect(() => {
+    if (about) return;
+    const controller = new AbortController();
+    fetch('/api/filelist', { signal: controller.signal })
+      .then(async (r) => {
+        if (!r.ok) throw new Error();
+        setFiles(await r.json());
+        setPhase('ready');
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPhase('error');
+      });
+    return () => controller.abort();
+  }, [about, attempt]);
+  const filtered = searchFiles(files, query);
+  return (
+    <main>
+      <header>
+        <a href="/files" className="brand">
+          <img src="/icon.svg" alt="" />
+          Givetron
+        </a>
+        <a href={about ? '/files' : '/about'}>{about ? 'Files' : 'About'}</a>
+      </header>
+      {about ? (
+        <section>
+          <h1>About Givetron</h1>
+          <p>Open, play and download files shared by a computer on your local network.</p>
+          <p>
+            Made by <a href="https://github.com/antoniormrzz">Antonio Ramirez</a>. Free software
+            under the MIT License.
+          </p>
+          <a href="mailto:sepehralizade@live.com">Contact Antonio</a>
+        </section>
+      ) : (
+        <>
+          <div className="heading">
+            <h1>Shared files</h1>
+            {phase === 'ready' && (
+              <span className="count">
+                {files.length} {files.length === 1 ? 'file' : 'files'}
+              </span>
+            )}
+          </div>
+          <label className="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10" cy="10" r="6" />
+              <path d="m15 15 5 5" />
+            </svg>
+            <input
+              type="search"
+              aria-label="Search files"
+              placeholder="Search files"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          {playing && (
+            <section className="player">
+              <button onClick={() => setPlaying(null)}>Close player</button>
+              <h2>{playing.name}</h2>
+              {playing.media === 'video' ? (
+                <video
+                  key={playing.url}
+                  src={'/api/file/' + playing.url}
+                  controls
+                  playsInline
+                  autoPlay
+                />
+              ) : (
+                <audio key={playing.url} src={'/api/file/' + playing.url} controls autoPlay />
+              )}
+              <p>
+                Playback depends on your browser.{' '}
+                <a href={'/api/file/' + playing.url + '?download=1'} download>
+                  Download file
+                </a>
+              </p>
+            </section>
+          )}
+          {phase === 'loading' ? (
+            <p role="status">Loading files…</p>
+          ) : phase === 'error' ? (
+            <section role="alert">
+              <p>The shared folder could not be loaded.</p>
+              <button
+                onClick={() => {
+                  setPhase('loading');
+                  setAttempt((n) => n + 1);
+                }}
+              >
+                Try again
+              </button>
+            </section>
+          ) : filtered.length === 0 ? (
+            <p role="status">
+              {files.length
+                ? 'No filenames match your search.'
+                : 'This folder has no files to share.'}
+            </p>
+          ) : (
+            <ul>
+              {filtered.map((file) => (
+                <li key={file.url}>
+                  <a
+                    className="file"
+                    href={'/api/file/' + file.url}
+                    onClick={(e) => {
+                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && file.media) {
+                        e.preventDefault();
+                        setPlaying(file);
+                      }
+                    }}
+                  >
+                    <strong>{file.name}</strong>
+                    <small>{file.size}</small>
+                  </a>
+                  <a
+                    className="download"
+                    aria-label={'Download ' + file.name}
+                    href={'/api/file/' + file.url + '?download=1'}
+                    download
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+                    </svg>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </main>
+  );
+}

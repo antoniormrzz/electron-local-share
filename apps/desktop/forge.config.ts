@@ -10,19 +10,60 @@ import { VitePlugin } from '@electron-forge/plugin-vite';
 
 const desktopDirectory = path.dirname(fileURLToPath(import.meta.url));
 const assetsDirectory = path.join(desktopDirectory, 'assets');
-const description='Share files over the local network.';
+const description = 'Share files over the local network.';
 const config: ForgeConfig = {
- packagerConfig: {
-  appCategoryType:'public.app-category.utilities',appBundleId:'com.electron.givetronhome',asar:true,
-  extraResource:['resources/remote','resources/tray.png'],icon:path.join(assetsDirectory,'icon'),name:'Givetron',
-  osxSign:{identity:'-',identityValidation:false,optionsForFile:()=>({hardenedRuntime:false}),preAutoEntitlements:false,preEmbedProvisioningProfile:false,continueOnError:false}
- },
- makers:[
- new MakerZIP({},['win32']),
- new MakerDMG({icon:path.join(assetsDirectory,'icon.icns'),overwrite:true},['darwin']),
- new MakerDeb({options:{name:'givetron',bin:'Givetron',productName:'Givetron',genericName:'Local File Sharing',categories:['Network','Utility'],description,maintainer:'Antonio Ramirez',homepage:'https://givetron.netlify.app',icon:path.join(assetsDirectory,'icon.png')}},['linux']),
- new MakerRpm({options:{name:'givetron',bin:'Givetron',productName:'Givetron',genericName:'Local File Sharing',categories:['Network','Utility'],description,license:'MIT',homepage:'https://givetron.netlify.app',icon:path.join(assetsDirectory,'icon.png')}},['linux'])
- ],
+  packagerConfig: {
+    appCategoryType: 'public.app-category.utilities',
+    appBundleId: 'com.electron.givetronhome',
+    asar: true,
+    extraResource: ['resources/remote', 'resources/tray.png'],
+    icon: path.join(assetsDirectory, 'icon'),
+    name: 'Givetron',
+    osxSign: {
+      identity: '-',
+      identityValidation: false,
+      optionsForFile: () => ({ hardenedRuntime: false }),
+      preAutoEntitlements: false,
+      preEmbedProvisioningProfile: false,
+      continueOnError: false,
+    },
+  },
+  makers: [
+    new MakerZIP({}, ['win32']),
+    new MakerDMG({ icon: path.join(assetsDirectory, 'icon.icns'), overwrite: true }, ['darwin']),
+    new MakerDeb(
+      {
+        options: {
+          name: 'givetron',
+          bin: 'Givetron',
+          productName: 'Givetron',
+          genericName: 'Local File Sharing',
+          categories: ['Network', 'Utility'],
+          description,
+          maintainer: 'Antonio Ramirez',
+          homepage: 'https://givetron.netlify.app',
+          icon: path.join(assetsDirectory, 'icon.png'),
+        },
+      },
+      ['linux'],
+    ),
+    new MakerRpm(
+      {
+        options: {
+          name: 'givetron',
+          bin: 'Givetron',
+          productName: 'Givetron',
+          genericName: 'Local File Sharing',
+          categories: ['Network', 'Utility'],
+          description,
+          license: 'MIT',
+          homepage: 'https://givetron.netlify.app',
+          icon: path.join(assetsDirectory, 'icon.png'),
+        },
+      },
+      ['linux'],
+    ),
+  ],
   hooks: {
     postMake: async (_config, results) => {
       for (const result of results) {

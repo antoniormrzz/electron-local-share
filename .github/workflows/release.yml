@@ -1,0 +1,179 @@
+name: Draft Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Verify release tag
+        if: github.event_name == 'push'
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: node apps/desktop/scripts/verify-release-tag.mjs "$RELEASE_TAG"
+
+  build:
+    needs: metadata
+    name: ${{ matrix.artifact }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            artifact: givetron-macos-arm64
+          - runner: macos-15-intel
+            artifact: givetron-macos-x64
+          - runner: windows-latest
+            artifact: givetron-windows-x64
+          - runner: ubuntu-24.04
+            artifact: givetron-linux-x64
+          - runner: ubuntu-24.04-arm
+            artifact: givetron-linux-arm64
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Install pnpm
+        if: runner.os != 'Windows'
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.26.0
+          cache: true
+      - name: Install native pnpm and Node.js on Windows
+        if: runner.os == 'Windows'
+        uses: pnpm/setup@v3
+        with:
+          version: 12.26.0
+          node-version-file: .nvmrc
+          cache: true
+          install: false
+      - name: Set up Node.js
+        if: runner.os != 'Windows'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Install Linux packaging tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes fakeroot rpm cpio xvfb xauth libgtk-3-0t64 libgbm1 libasound2t64 libnss3
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check formatting
+        run: pnpm format:check
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Test
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+      - name: Make distribution packages
+        run: pnpm make
+      - name: Verify the Windows ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem apps/desktop/out/make -Recurse -Filter *.zip
+          if ($archive.Count -ne 1) { throw 'Expected exactly one ZIP.' }
+          $destination = Join-Path $env:RUNNER_TEMP givetron-smoke
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $destination
+          $executables = @(Get-ChildItem $destination -Recurse -File -Filter Givetron.exe)
+          if ($executables.Count -ne 1) { throw 'Expected exactly one Givetron.exe in the ZIP.' }
+          node scripts/smoke.mjs $executables[0].FullName
+      - name: Verify macOS DMG and run the mounted app
+        if: runner.os == 'macOS'
+        run: bash scripts/verify-dmg.sh apps/desktop/out/make/*.dmg
+      - name: Verify both Linux packages
+        if: runner.os == 'Linux'
+        run: bash scripts/verify-linux.sh
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: apps/desktop/out/make/**/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-tags: true
+      - name: Download release artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: givetron-*
+          path: release-artifacts
+      - name: Stage unique release assets and create checksums
+        shell: bash
+        run: |
+          mkdir release-assets
+          find release-artifacts -type f -print0 | while IFS= read -r -d '' asset; do
+            name="${asset##*/}"
+            if [[ "$name" == SHA256SUMS || -e "release-assets/$name" ]]; then
+              printf 'Duplicate or reserved release asset name: %s\n' "$name" >&2
+              exit 1
+            fi
+            mv -- "$asset" "release-assets/$name"
+          done
+          cd release-assets
+          shopt -s nullglob
+          assets=(*)
+          if [[ ${#assets[@]} -ne 7 ]]; then
+            echo 'Expected exactly seven release assets.' >&2
+            exit 1
+          fi
+          sha256sum -- "${assets[@]}" > SHA256SUMS
+      - name: Prepare release notes
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          cp "docs/releases/$RELEASE_TAG.md" release-notes.md
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          tag_ref="refs/tags/$RELEASE_TAG"
+          tag_type="$(git cat-file -t "$tag_ref")"
+          publish=false
+          if [[ "$tag_type" == tag ]]; then
+            annotation="$(git for-each-ref --format='%(contents)' "$tag_ref")"
+            if grep -Fxq 'Publish-Release: true' <<< "$annotation"; then
+              publish=true
+            fi
+          fi
+
+          assets=(release-assets/*)
+          gh release create "$RELEASE_TAG" "${assets[@]}" \
+            --draft \
+            --generate-notes \
+            --notes-file release-notes.md \
+            --title "Givetron $RELEASE_TAG" \
+            --verify-tag
+          if [[ "$publish" == true ]]; then
+            gh release edit "$RELEASE_TAG" --draft=false --latest
+          fi

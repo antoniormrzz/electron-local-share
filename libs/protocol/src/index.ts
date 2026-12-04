@@ -1,4 +1,5 @@
 export interface SharedFile {
+  media?: 'audio' | 'video';
   name: string;
   size: string;
   url: string;

@@ -1,0 +1,36 @@
+# Building and installing Givetron
+
+## Local development
+
+Use Node 24.22.3 and pnpm 12.26.0. From the repository root, run `pnpm install --frozen-lockfile`, then `pnpm dev`. On macOS, run `pnpm make` and open the DMG in `apps/desktop/out/make/`. To test an unpacked build, run `pnpm package` followed by `pnpm smoke`. Smoke tests use a temporary profile and shared folder and clean them up after quitting.
+
+For Linux package builds, install the usual Electron desktop runtime libraries plus `fakeroot`, `dpkg-dev`, and `rpm`. The package verification script also uses `cpio`, `rpm2cpio`, `xvfb`, and `xauth`. macOS DMG generation uses the Xcode command-line tools. The two pnpm patches adapt the DMG maker to image-size 2 and node-gyp to tar 8.
+
+## Distribution targets
+
+| System                            | Architecture       | Package                   | Installation                                                             |
+| --------------------------------- | ------------------ | ------------------------- | ------------------------------------------------------------------------ |
+| macOS                             | ARM64 or Intel x64 | DMG for each architecture | Open the DMG, drag Givetron to Applications, then eject the image.       |
+| Windows                           | x64                | ZIP                       | Extract the entire ZIP and run Givetron.exe alongside its resources.     |
+| Debian / Ubuntu / Raspberry Pi OS | amd64 or arm64     | DEB                       | Run `sudo apt install ./<package>.deb` with the matching local filename. |
+| Fedora / RPM-based Linux          | x86_64 or aarch64  | RPM                       | Run `sudo dnf install ./<package>.rpm` with the matching local filename. |
+
+The macOS apps use ad hoc signatures. Gatekeeper can require approval under System Settings → Privacy & Security for a trusted download. The Windows executable is unsigned and SmartScreen can prompt. Linux packages have no publisher signature. Verify downloads against the release’s SHA256SUMS. The [verification report](PARITY.md) records which packages have actually run.
+
+## Using the share
+
+Sharing starts off after every launch. Choose a readable folder in Settings and a free port from 1 through 65535. Stop before changing either value. Start, then scan the QR code or enter the displayed address in an ordinary browser. Both devices need a network that permits them to reach each other. If a phone cannot connect, check the desktop firewall and guest Wi-Fi client isolation.
+
+A fresh profile creates the dedicated home subdirectory `givetronshare`. Upgrade import checks the current user-data directory and the original `Givetron Home` and `givetron` application-data directories for `givetronhome.json`. A valid port and folder are copied into the new profile. A missing or invalid saved folder requires a selection in Settings. The original preferences remain available.
+
+Files are shared read-only, one directory deep. The desktop does not follow file symlinks. Downloads use attachment disposition. Recognized audio, video, image and plain-text types can open inline. Playable formats depend on the browser. Stop or Quit interrupts active transfers.
+
+## Verifying and releasing
+
+Run the quality commands in the README. Run `node scripts/checksums.mjs` after local makes to write `apps/desktop/out/make/SHA256SUMS`. From that directory, `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` verifies the outputs. On macOS, `bash scripts/verify-dmg.sh <file.dmg>` checks the architecture and signature, mounts the image read-only, exercises the app and ejects it. On Linux, `bash scripts/verify-linux.sh` checks the architecture recorded in each package and exercises the binaries extracted from both package formats. On Windows, extract the ZIP and pass its executable path to `node scripts/smoke.mjs`.
+
+The release workflow defines five native build jobs and seven artifacts. A manual workflow run produces test artifacts only. A version tag must match the root and desktop manifests and have a corresponding release note in `docs/releases/`. A tag run stages all seven uniquely named artifacts, generates SHA256SUMS, and prepares a draft. An annotated tag with the exact standalone line `Publish-Release: true` opts into publication. Run the tag checker locally with `node apps/desktop/scripts/verify-release-tag.mjs v2.0.0`.
+
+## Website
+
+The existing Netlify project can serve the contents of `website/` directly. Its pages, screenshots, logo, and social preview work without a build step. Platform download links appear when GitHub returns matching published release assets. The public website and GitHub release are separate publication steps.

@@ -9,3 +9,10 @@ allowBuilds:
   sharp: true
   macos-alias: true
   fs-xattr: true
+overrides:
+  '@electron/rebuild>node-gyp': 13.1.0
+  'node-gyp>tar': 8.0.2
+  'appdmg>image-size': 2.2.0
+patchedDependencies:
+  appdmg@0.6.6: patches/appdmg@0.6.6.patch
+  node-gyp@13.1.0: patches/node-gyp@13.1.0.patch

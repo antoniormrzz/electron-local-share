@@ -4,13 +4,7 @@ import typescriptEslint from 'typescript-eslint';
 
 export default typescriptEslint.config(
   {
-    ignores: [
-      '**/dist/**',
-      '**/node_modules/**',
-      '**/out/**',
-      '**/.vite/**',
-      '**/resources/**',
-    ],
+    ignores: ['**/dist/**', '**/node_modules/**', '**/out/**', '**/.vite/**', '**/resources/**'],
   },
   ...typescriptEslint.configs.recommended,
   {

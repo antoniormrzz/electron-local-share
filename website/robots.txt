@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://givetron.netlify.app/sitemap.xml

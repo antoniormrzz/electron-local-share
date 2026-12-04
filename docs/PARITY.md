@@ -1,10 +1,37 @@
 # Givetron 2.0 verification
-Baseline: 829a05e. The original owner selected one folder, started sharing, scanned or opened the LAN URL and kept sharing while the desktop window was hidden. Recipients searched, opened and downloaded direct files. Settings and attribution survived across launches.
 
-| Check | Method | Result |
-| --- | --- | --- |
-| Fresh and upgraded preferences, invalid saved path | Isolated legacy settings fixtures | Pending |
-| Share, list, download, compare bytes | Temporary share and packaged app | Pending |
-| Tray, settings, start, stop and retry | Desktop smoke and integration tests | Pending |
-| Media, search, mobile layout | Browser smoke | Pending |
-| Platform artifacts and mobile devices | Native and device checks | Pending |
+The behavioral reference is Givetron commit `829a05e`. The local verification run on December 5, 2026 used Node 24.22.3, pnpm 12.26.0, Electron 45.6.1, Forge 8.0.1, and Vite 8.4.1. The first packaged checkpoint downloaded a file through the bundled browser interface and compared its SHA-256 with the source, before the design and distribution pass.
+
+## Original flows exercised
+
+| Flow                                                    | Evidence                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start off, share one folder, show the actual URL and QR | Started the regular Forge development app and the packaged app from disposable profiles. Started sharing through the UI, decoded the rendered QR and matched it to the displayed address. Downloaded a file through that address.                                                                                    |
+| Folder selection and persistence                        | On macOS, selected a different folder in the actual native picker, saved it, and fetched its file. Packaged smoke tests exercised save, quit and relaunch. Settings were locked while sharing. Quitting with the macOS picker open also completed.                                                                   |
+| Minimize to tray by closing the window                  | Closed the window during a share and fetched its list. On macOS, activated **Open Givetron** and **Quit** from the real menu-bar menu. The window reopened and quitting disconnected the share.                                                                                                                      |
+| Errors, retry, and Stop                                 | Occupied the actual LAN port, observed the desktop error with no QR or URL, released it, and retried. Loopback tests covered unavailable folders, client cancellation, interruption of a large transfer on Stop, and restart on the same port.                                                                       |
+| Flat list and search                                    | Verified newest-first ordering, readable sizes, subdirectory and symlink exclusion, empty lists, case-insensitive filtering, and a no-match browser state. A disappeared file returned 404. Replacing the selected directory invalidated access.                                                                     |
+| Open, play, and download                                | Chromium downloaded a filename containing Unicode, spaces and a literal percent sign and produced the source SHA-256. WAV and WebM played inline and resumed after a seek. HTTP tests covered whole files, HEAD, valid and unsatisfiable ranges, empty media, literal encoded names, and active-content attachments. |
+| Settings migration and attribution                      | Fresh installs created the dedicated home subdirectory. Fixtures covered the original store name and both legacy profile names, missing and invalid settings, and persistence. The browser About route rendered. Both apps retain Antonio Ramirez’s attribution and the original MIT license.                        |
+| Public site                                             | Captured the running packaged owner and browser interfaces. Chrome loaded the static page and assets at widths of 320, 390, 768 and 1280 pixels. Unpublished and published-release fixtures exercised the fallback and all seven download links.                                                                     |
+
+The frozen install, dependency audit, format check, lint, type checks, six integration tests, and production build passed. Use the [distribution guide](DISTRIBUTION.md) to repeat the checks.
+
+## Distribution results
+
+| Package                 | Build and verification                                                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS ARM64 DMG         | Built on Apple silicon, verified the disk image and ad hoc app signature, mounted read-only, and exercised the app from the image.                                            |
+| macOS Intel DMG         | Cross-built on Apple silicon. Verified the x86_64 binary, disk image and ad hoc signature. Ran the full sharing smoke test from the mounted image under Rosetta.              |
+| Linux ARM64 DEB and RPM | Built in a local ARM64 Linux container. Checked Debian and RPM architectures and launched the app extracted from each package under Xvfb. Both passed the sharing smoke test. |
+| Linux x64 DEB and RPM   | Built in an x64 Linux container under emulation. Checked package architectures and exercised each extracted app under Xvfb.                                                   |
+| Windows x64 ZIP         | Cross-built the ZIP. Verified archive integrity, the x86-64 PE header, desktop archive, tray icon and browser assets. A native Windows launch remains open.                   |
+
+Seven packages and their SHA256SUMS are in the ignored `apps/desktop/out/make/` directory. The macOS bundle ID is `com.electron.givetronhome`. The local release workflows and website are ready for separate publication.
+
+## Deliberate behavior changes and remaining checks
+
+- The display name is **Givetron**. Stop sharing before editing the folder or port. An invalid saved folder requires an explicit correction.
+- The browser’s placeholder Settings route redirects to Files. Active content downloads as an attachment. Missing folders show an error, and symlinks are excluded.
+- Verify a physical QR scan, playback, seeking, and the device’s saved download in mobile Safari and Android Chrome. The narrow browser screenshots and Chromium tests used a desktop machine.
+- A native Windows run, physical Intel Mac and Raspberry Pi checks, and signed public distribution remain outside the locally exercised environments. The Linux tests used extracted package contents in containers. The GitHub-hosted matrix has not run.

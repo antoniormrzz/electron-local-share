@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Givetron · Share a folder over Wi-Fi</title>
+    <meta
+      name="description"
+      content="Share a folder from a Mac, Windows PC, or Linux computer. Scan a QR code to open, play, and download files in an ordinary browser on the same network."
+    />
+    <meta name="theme-color" content="#151812" />
+    <link rel="canonical" href="https://givetron.netlify.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://givetron.netlify.app/" />
+    <meta property="og:title" content="Givetron · One folder. Any browser." />
+    <meta
+      property="og:description"
+      content="Share files over your local network. Pick a folder, start sharing, and scan."
+    />
+    <meta property="og:image" content="https://givetron.netlify.app/assets/social.jpg" />
+    <meta
+      property="og:image:alt"
+      content="Givetron’s desktop sharing window and browser file list"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="assets/logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="downloads.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="./"
+          ><img src="assets/logo.svg" width="44" height="44" alt="" />Givetron</a
+        >
+        <nav aria-label="Main">
+          <a href="#how">How it works</a><a href="#downloads">Downloads</a>
+        </nav>
+      </header>
+      <main id="main">
+        <section class="hero">
+          <div class="pitch">
+            <h1>One folder.<br /><em>Any browser.</em></h1>
+            <p>
+              Share files from your computer over Wi-Fi. Scan a QR code to open them on your phone,
+              play a recording, or save a copy.
+            </p>
+            <a class="button" href="#downloads">Get Givetron</a>
+          </div>
+          <figure class="screens">
+            <img
+              class="desktop"
+              src="assets/desktop.webp"
+              width="848"
+              height="608"
+              alt="Givetron desktop sharing a folder with a LAN address and QR code"
+            /><img
+              class="mobile"
+              src="assets/browser.webp"
+              width="390"
+              height="750"
+              alt="Mobile browser listing shared files with search and download controls"
+            />
+          </figure>
+        </section>
+        <section id="how" class="how">
+          <h2>From desktop to phone</h2>
+          <div class="steps">
+            <article>
+              <h3>Choose a folder</h3>
+              <p>
+                Pick the folder in the desktop app. Only the files directly inside it are available
+                to visitors.
+              </p>
+            </article>
+            <article>
+              <h3>Start sharing</h3>
+              <p>
+                Givetron shows a link and QR code. You can close the window and keep sharing from
+                the tray.
+              </p>
+            </article>
+            <article>
+              <h3>Scan and open</h3>
+              <p>
+                Connect to the same network and scan. Search by name, play media your browser
+                supports, or download a file.
+              </p>
+            </article>
+          </div>
+        </section>
+        <section id="downloads">
+          <div class="download-heading">
+            <h2>Get Givetron</h2>
+            <p id="availability" aria-live="polite">
+              Version 2.0 packages appear here when published.
+            </p>
+          </div>
+          <div class="platforms">
+            <article>
+              <h3>macOS</h3>
+              <ul>
+                <li data-package="apple">Apple silicon · DMG</li>
+                <li data-package="intel">Intel · DMG</li>
+              </ul>
+            </article>
+            <article>
+              <h3>Windows</h3>
+              <ul>
+                <li data-package="windows">64-bit · ZIP</li>
+              </ul>
+            </article>
+            <article>
+              <h3>Linux</h3>
+              <ul>
+                <li data-package="xdeb">x64 · DEB</li>
+                <li data-package="xrpm">x64 · RPM</li>
+                <li data-package="adeb">ARM64 · DEB</li>
+                <li data-package="arpm">ARM64 · RPM</li>
+              </ul>
+            </article>
+          </div>
+          <p class="source">
+            <a href="https://github.com/antoniormrzz/electron-local-share/releases"
+              >Browse releases</a
+            >
+            <span>·</span>
+            <a href="https://github.com/antoniormrzz/electron-local-share">Source repository</a>
+          </p>
+        </section>
+      </main>
+      <footer>
+        <span>Givetron</span>
+        <p>MIT License · <a href="https://github.com/antoniormrzz">Antonio Ramirez</a></p>
+      </footer>
+    </div>
+  </body>
+</html>

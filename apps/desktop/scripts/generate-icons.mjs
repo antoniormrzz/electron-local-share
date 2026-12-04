@@ -43,7 +43,15 @@ for (const [size, types] of icnsEntries) {
   await icns.addFromPng(images.get(size), types, true);
 }
 await fs.writeFile(path.join(assetsDirectory, 'icon.icns'), icns.encode());
-await fs.writeFile(path.join(assetsDirectory, 'tray.png'), images.get(32));
-for (const target of ['../remote/public/icon.svg','../../website/assets/logo.svg']) {
-  await fs.copyFile(sourcePath,path.resolve(desktopDirectory,target));
+// Tighten the crop and strengthen the folder outline at menu-bar size.
+const tray = source
+  .toString()
+  .replace('0 0 256 256', '10 10 236 236')
+  .replace('stroke-width="5"', 'stroke-width="12"');
+await sharp(Buffer.from(tray), { density: 384 })
+  .resize(40, 40)
+  .png()
+  .toFile(path.join(assetsDirectory, 'tray.png'));
+for (const target of ['../remote/public/icon.svg', '../../website/assets/logo.svg']) {
+  await fs.copyFile(sourcePath, path.resolve(desktopDirectory, target));
 }
