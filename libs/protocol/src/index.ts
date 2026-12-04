@@ -2,6 +2,7 @@ export interface SharedFile {
   kind: 'file' | 'folder' | 'link';
   preview?: 'image' | 'video';
   relative: string;
+  version: string;
   media?: 'audio' | 'video';
   name: string;
   size: string;
@@ -52,4 +53,17 @@ export type LoginStartupStatus = 'enabled' | 'disabled' | 'unavailable' | 'requi
 export interface Adapter {
   name: string;
   address: string;
+}
+
+export function portableName(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 255 &&
+    !/[\uD800-\uDFFF]/u.test(value) &&
+    new TextEncoder().encode(value).length <= 255 &&
+    !/[<>:"/\\|?*\u0000-\u001f\u007f]/u.test(value) &&
+    !/[. ]$/.test(value) &&
+    !/^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³]) *(?:\.|$)/iu.test(value)
+  );
 }

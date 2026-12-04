@@ -16,7 +16,11 @@ const config: ForgeConfig = {
     appCategoryType: 'public.app-category.utilities',
     appBundleId: 'com.electron.givetronhome',
     asar: true,
-    extraResource: ['resources/remote', 'resources/tray.png'],
+    extraResource: [
+      'resources/remote',
+      'resources/tray.png',
+      process.platform === 'win32' ? 'resources/givetron-edit.exe' : 'resources/givetron-edit',
+    ],
     icon: path.join(assetsDirectory, 'icon'),
     name: 'Givetron',
     osxSign: {

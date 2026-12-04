@@ -222,6 +222,10 @@ app
           pairs,
           publish,
           state.settings.policy,
+          path.join(
+            app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources'),
+            process.platform === 'win32' ? 'givetron-edit.exe' : 'givetron-edit',
+          ),
         );
         state.url = listener.url;
         publish();

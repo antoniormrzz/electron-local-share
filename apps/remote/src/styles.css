@@ -277,3 +277,33 @@ button {
   height: 100%;
   opacity: 0;
 }
+.entry-action {
+  font-size: 0.85rem;
+  padding-inline: 8px;
+}
+dialog {
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  width: min(26rem, 92vw);
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+dialog::backdrop {
+  background: #10120fc7;
+}
+dialog h2 {
+  margin: 0;
+}
+dialog input {
+  border: 1px solid var(--rule);
+  padding: 8px;
+  margin-block: 4px 16px;
+  background: var(--field);
+}
+dialog form > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

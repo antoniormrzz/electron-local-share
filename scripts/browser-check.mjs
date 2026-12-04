@@ -74,6 +74,21 @@ try {
   await page.goBack();
   await page.getByText('Example.txt', { exact: true }).waitFor();
   assert.deepEqual(await readdir(folder, { recursive: true }), before);
+  await page.clock.resume();
+  const rename = page.getByRole('button', { name: 'Rename Example.txt', exact: true });
+  const policy = { rename: true, delete: false, hideDotfiles: true };
+  server.setPolicy(policy);
+  await rename.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.waitFor();
+  server.setPolicy({ ...policy, rename: false });
+  await dialog.waitFor({ state: 'hidden' });
+  await rename.waitFor({ state: 'hidden' });
+  server.setPolicy(policy);
+  await rename.click();
+  await page.getByLabel('New filename').fill('Changed.txt');
+  await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
+  await page.getByRole('link', { name: 'Changed.txt 18 B' }).waitFor();
   console.log('Headless browser check passed.');
 } finally {
   await browser?.close();

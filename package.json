@@ -21,12 +21,12 @@
     "build": "pnpm --filter @givetron/remote build && pnpm --filter @givetron/desktop build",
     "lint": "eslint \"apps/**/*.{ts,tsx}\" \"libs/**/*.ts\"",
     "typecheck": "pnpm --recursive --if-present typecheck",
-    "test": "node --test apps/desktop/test/*.test.mjs",
+    "test": "node apps/desktop/scripts/build-edit.mjs && node --test apps/desktop/test/*.test.mjs",
     "format": "prettier --write --ignore-unknown .",
     "format:check": "prettier --check --ignore-unknown .",
     "package": "pnpm --filter @givetron/remote build && pnpm --filter @givetron/desktop package",
     "make": "pnpm --filter @givetron/remote build && pnpm --filter @givetron/desktop make",
-    "smoke": "pnpm --filter @givetron/remote build && node scripts/browser-check.mjs",
+    "smoke": "node apps/desktop/scripts/build-edit.mjs && pnpm --filter @givetron/remote build && node scripts/browser-check.mjs",
     "smoke:native": "node scripts/smoke.mjs"
   },
   "devDependencies": {

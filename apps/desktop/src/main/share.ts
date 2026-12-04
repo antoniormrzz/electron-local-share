@@ -1,7 +1,10 @@
 import { Pairings, newInvite } from './pairings.ts';
+import { createHmac, randomBytes } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { portableName } from '@givetron/protocol';
 import { constants } from 'node:fs';
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises';
-import type { Stats } from 'node:fs';
+import type { BigIntStats, Stats } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -88,6 +91,10 @@ export async function startShare(
   pairings = new Pairings(),
   onChange = () => {},
   initialPolicy: ViewerPolicy = defaultPolicy,
+  editHelper = path.resolve(
+    'apps/desktop/resources',
+    process.platform === 'win32' ? 'givetron-edit.exe' : 'givetron-edit',
+  ),
 ) {
   const selected = await lstat(folder);
   if (!selected.isDirectory()) throw new Error('Choose an available folder in Settings.');
@@ -95,6 +102,21 @@ export async function startShare(
   const original = await stat(root);
   if (!original.isDirectory() || !sameFile(original, selected))
     throw new Error('Choose an available folder in Settings.');
+  const rootId = await stat(root, { bigint: true });
+  const versionKey = randomBytes(32);
+  function version(relative: string, info: BigIntStats) {
+    return createHmac('sha256', versionKey)
+      .update(
+        JSON.stringify([
+          relative,
+          String(info.dev),
+          String(info.ino),
+          String(info.ctimeNs),
+          String(info.size),
+        ]),
+      )
+      .digest('base64url');
+  }
   await readdir(root);
   async function checkRoot() {
     const current = await lstat(root);
@@ -175,7 +197,9 @@ export async function startShare(
       const files: (SharedFile & { mtime: number })[] = [];
       for (const entry of entries) {
         if (!visible(entry.name)) continue;
-        const info = await lstat(path.join(parent.path, entry.name)).catch(() => null);
+        const info = await lstat(path.join(parent.path, entry.name), { bigint: true }).catch(
+          () => null,
+        );
         if (info && (info.isFile() || info.isDirectory() || info.isSymbolicLink())) {
           const kind = info.isDirectory()
             ? 'folder'
@@ -192,6 +216,7 @@ export async function startShare(
                 : {}),
             kind,
             relative: itemPath,
+            version: version(itemPath, info),
             ...(mime?.startsWith('image/')
               ? { preview: 'image' as const }
               : mime?.startsWith('video/')
@@ -199,9 +224,13 @@ export async function startShare(
                 : {}),
             name: entry.name,
             size:
-              kind === 'folder' ? 'Folder' : kind === 'link' ? 'Shortcut' : readableSize(info.size),
+              kind === 'folder'
+                ? 'Folder'
+                : kind === 'link'
+                  ? 'Shortcut'
+                  : readableSize(Number(info.size)),
             url: itemPath.split('/').map(encodeURIComponent).join('/'),
-            mtime: info.mtimeMs,
+            mtime: Number(info.mtimeMs),
           });
         }
       }
@@ -218,12 +247,81 @@ export async function startShare(
             kind: file.kind,
             relative: file.relative,
             preview: file.preview,
+            version: file.version,
           })),
       );
     } catch {
       res.status(503).json({ error: 'Shared folder is unavailable.' });
     }
   });
+  let stopped = false;
+  app.post(
+    '/api/rename',
+    (req, res, next) => {
+      if (req.get('origin') !== origin || !policy.rename) {
+        res.status(403).end();
+        return;
+      }
+      if (!req.is('application/json')) {
+        res.status(415).end();
+        return;
+      }
+      next();
+    },
+    express.json({ limit: '8kb' }),
+    async (req, res) => {
+      const { relative, version: expected, name } = req.body ?? {};
+      const parts = typeof relative === 'string' ? relative.split('/') : [];
+      if (!parts.length || !parts.every(visible) || !portableName(name) || !visible(name)) {
+        res.status(400).json({ error: 'Choose a portable filename of at most 255 bytes.' });
+        return;
+      }
+      try {
+        const parent = await directory(parts.slice(0, -1).join('/'));
+        const info = await lstat(path.join(parent.path, parts.at(-1)!), { bigint: true });
+        if ((!info.isFile() && !info.isSymbolicLink()) || expected !== version(relative, info))
+          throw new Error();
+        if (
+          stopped ||
+          !pairings.accepts(req.headers.cookie) ||
+          !policy.rename ||
+          !parts.every(visible) ||
+          !visible(name)
+        ) {
+          res.status(403).end();
+          return;
+        }
+        const result = spawnSync(
+          editHelper,
+          [
+            root,
+            String(rootId.dev),
+            String(rootId.ino),
+            relative,
+            String(info.ino),
+            String(info.ctimeNs),
+            name,
+          ],
+          { stdio: 'ignore', timeout: 3000, windowsHide: true },
+        );
+        if (result.error) {
+          res.status(503).json({ error: 'File editing is unavailable.' });
+          return;
+        }
+        if (result.status !== 0) throw new Error();
+        revision++;
+        broadcast();
+        res.status(204).end();
+      } catch {
+        res
+          .status(409)
+          .json({
+            error:
+              'The entry changed, the name is taken, or the filesystem declined the operation. Refresh and try again.',
+          });
+      }
+    },
+  );
   async function serveFile(req: Request, res: Response) {
     const parts = req.params.filename;
     const name = Array.isArray(parts) ? parts.at(-1) : undefined;
@@ -375,6 +473,7 @@ export async function startShare(
     },
     stop: () =>
       new Promise<void>((resolve, reject) => {
+        stopped = true;
         server.close((err) => (err ? reject(err) : resolve()));
         clearInterval(heartbeat);
         disconnect();

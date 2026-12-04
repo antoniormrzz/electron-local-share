@@ -1,3 +1,4 @@
+import EntryActions from './EntryActions';
 import Thumbnail from './Thumbnail';
 import { useConnection } from './use-connection';
 import { useEffect, useState } from 'react';
@@ -25,7 +26,11 @@ export default function Browser() {
       </header>
       <section className="surface">
         {connection.status === 'Connected' ? (
-          <FileViewer key={String(connection.policy.hideDotfiles)} revision={connection.revision} />
+          <FileViewer
+            key={String(connection.policy.hideDotfiles)}
+            revision={connection.revision}
+            rename={connection.policy.rename}
+          />
         ) : (
           <p>
             {connection.status === 'Pair again'
@@ -38,7 +43,7 @@ export default function Browser() {
   );
 }
 
-function FileViewer({ revision }: { revision: number }) {
+function FileViewer({ revision, rename }: { revision: number; rename: boolean }) {
   const dir = new URLSearchParams(location.search).get('dir') ?? '';
   const directoryUrl = (value: string) =>
     '/files' + (value ? '?dir=' + encodeURIComponent(value) : '');
@@ -180,6 +185,7 @@ function FileViewer({ revision }: { revision: number }) {
                   </svg>
                 </a>
               )}
+              {rename && file.kind !== 'folder' && <EntryActions key={file.version} file={file} />}
             </li>
           ))}
         </ul>
