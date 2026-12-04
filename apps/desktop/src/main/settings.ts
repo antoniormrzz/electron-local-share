@@ -49,6 +49,18 @@ export async function loadSettings(
       const port = index ? data.settings?.port : data.port;
       const folder = index ? data.settings?.filesPath?.[0]?.path : data.folder;
       settings = {
+        ...(!index && typeof data.adapter === 'string' && data.adapter
+          ? { adapter: data.adapter }
+          : {}),
+        ...(!index && data.policy
+          ? {
+              policy: {
+                rename: data.policy.rename === true,
+                delete: data.policy.delete === true,
+                hideDotfiles: data.policy.hideDotfiles !== false,
+              },
+            }
+          : {}),
         port: validPort(port) ? port : 3000,
         folder: typeof folder === 'string' && path.isAbsolute(folder) ? folder : '',
       };

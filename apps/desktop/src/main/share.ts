@@ -4,6 +4,9 @@ import { lstat, open, readdir, realpath, stat } from 'node:fs/promises';
 import type { Stats } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { WebSocketServer, WebSocket } from 'ws';
+import { defaultPolicy } from '@givetron/protocol';
+import type { ViewerPolicy } from '@givetron/protocol';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -12,12 +15,20 @@ import { lookup } from 'mime-types';
 import type { Request, Response } from 'express';
 import type { SharedFile } from '@givetron/protocol';
 
-export function lanAddress() {
-  const candidates = Object.entries(networkInterfaces()).flatMap(([name, addresses]) =>
+export function adapters() {
+  return Object.entries(networkInterfaces()).flatMap(([name, addresses]) =>
     (addresses ?? [])
       .filter((a) => a.family === 'IPv4' && !a.internal)
       .map((a) => ({ name, address: a.address })),
   );
+}
+export function lanAddress(preference?: string, candidates = adapters()) {
+  if (preference) {
+    const chosen = candidates.find((a) => a.name === preference);
+    if (!chosen)
+      throw new Error('Selected network connection is unavailable. Choose another in Settings.');
+    return chosen.address;
+  }
   const physical = candidates.find((a) => /^(en\d|eth|wlan|wi-fi|ethernet|wlp|enp)/i.test(a.name));
   const address = (physical ?? candidates[0])?.address;
   if (!address) throw new Error('Connect to the local network, then try Start again.');
@@ -76,6 +87,7 @@ export async function startShare(
   host = lanAddress(),
   pairings = new Pairings(),
   onChange = () => {},
+  initialPolicy: ViewerPolicy = defaultPolicy,
 ) {
   const selected = await lstat(folder);
   if (!selected.isDirectory()) throw new Error('Choose an available folder in Settings.');
@@ -137,6 +149,7 @@ export async function startShare(
     }
     next();
   });
+  app.get('/api/status', (_req, res) => res.status(204).end());
   app.get('/api/filelist', async (_req, res) => {
     try {
       await checkRoot();
@@ -232,10 +245,49 @@ export async function startShare(
   }
   app.get('/api/file/:filename', serveFile);
   app.get('/settings', (_req, res) => res.redirect('/files'));
-  app.get(['/', '/files', '/about'], (_req, res) => res.sendFile('index.html', { root: assets }));
+  app.get(['/', '/files'], (_req, res) => res.sendFile('index.html', { root: assets }));
   app.use(express.static(assets, { index: false, redirect: false }));
   app.use((_req, res) => res.sendStatus(404));
   const server = createServer(app);
+  let policy = { ...initialPolicy };
+  let revision = 0;
+  const live = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
+  const viewers = new Map<WebSocket, { cookie: string; alive: boolean }>();
+  function snapshot() {
+    return JSON.stringify({ policy, revision });
+  }
+  function broadcast() {
+    for (const [ws, viewer] of viewers) {
+      if (!pairings.accepts(viewer.cookie)) ws.terminate();
+      else if (ws.readyState === WebSocket.OPEN) ws.send(snapshot());
+    }
+  }
+  function disconnect() {
+    for (const ws of viewers.keys()) ws.terminate();
+    server.closeAllConnections();
+  }
+  server.on('upgrade', (req, socket, head) => {
+    if (
+      req.url !== '/events' ||
+      req.headers.origin !== origin ||
+      'http://' + req.headers.host !== origin ||
+      !pairings.accepts(req.headers.cookie)
+    ) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      return;
+    }
+    live.handleUpgrade(req, socket, head, (ws) => {
+      const viewer = { cookie: req.headers.cookie!, alive: true };
+      viewers.set(ws, viewer);
+      ws.on('error', () => ws.terminate());
+      ws.on('close', () => viewers.delete(ws));
+      ws.on('pong', () => {
+        viewer.alive = true;
+      });
+      ws.on('message', () => ws.close(1008));
+      ws.send(snapshot());
+    });
+  });
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => {
@@ -246,22 +298,40 @@ export async function startShare(
   const address = server.address();
   if (!address || typeof address === 'string')
     throw new Error('Could not determine the sharing address.');
+  const heartbeat = setInterval(() => {
+    for (const [ws, viewer] of viewers) {
+      if (!viewer.alive || !pairings.accepts(viewer.cookie)) {
+        ws.terminate();
+        continue;
+      }
+      viewer.alive = false;
+      ws.ping();
+    }
+  }, 10000);
+  heartbeat.unref();
   origin = `http://${host}:${address.port}`;
   return {
     url: origin,
+    setPolicy(next: ViewerPolicy) {
+      policy = { ...next };
+      revision++;
+      broadcast();
+    },
     get pairingUrl() {
       return origin + '/?token=' + invite;
     },
     reset() {
       pairings.reset();
       invite = newInvite();
-      server.closeAllConnections();
+      disconnect();
       onChange();
     },
     stop: () =>
       new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
-        server.closeAllConnections();
+        clearInterval(heartbeat);
+        disconnect();
+        live.close();
       }),
   };
 }

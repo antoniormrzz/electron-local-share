@@ -308,3 +308,67 @@ a {
     margin: 26px 0 18px;
   }
 }
+body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.copy-links {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.copy-links button {
+  font-size: 0.83rem;
+  padding: 5px 8px;
+}
+nav a {
+  padding: 8px;
+  color: var(--muted);
+}
+select {
+  display: block;
+  max-width: 100%;
+  padding: 8px;
+  margin-bottom: 18px;
+  font: inherit;
+}
+.preferences {
+  margin-top: 18px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #21251e;
+}
+.preferences h2 {
+  font-size: 1.4rem;
+  margin: 12px 0;
+}
+.preferences label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 8px 0;
+}
+.preferences input {
+  margin: 0;
+}
+.preferences small {
+  color: var(--muted);
+}
+.lock-note,
+.toast {
+  border-left: 3px solid var(--accent);
+  padding: 10px 14px;
+  background: #2b3023;
+}
+.toast {
+  position: sticky;
+  bottom: 10px;
+  margin-top: 12px;
+}

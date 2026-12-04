@@ -12,7 +12,10 @@ const api: DesktopApi = {
   reset: () => ipcRenderer.invoke('share:reset'),
   state: () => ipcRenderer.invoke('share:state'),
   chooseFolder: () => ipcRenderer.invoke('share:choose'),
-  save: (port, folder) => ipcRenderer.invoke('share:save', port, folder),
+  copy: (kind) => ipcRenderer.invoke('share:copy', kind),
+  setLogin: (enabled) => ipcRenderer.invoke('share:login', enabled),
+  setPolicy: (key, value) => ipcRenderer.invoke('share:policy', key, value),
+  save: (port, folder, adapter) => ipcRenderer.invoke('share:save', port, folder, adapter),
   start: () => ipcRenderer.invoke('share:start'),
   stop: () => ipcRenderer.invoke('share:stop'),
 };

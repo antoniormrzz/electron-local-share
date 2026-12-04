@@ -59,3 +59,53 @@ test('one-use invites protect all resources and remembered cookies survive a roo
     await rm(temp, { recursive: true, force: true });
   }
 });
+
+test('two idle sockets receive current permissions, reconnect gets a snapshot, and reset closes them', async () => {
+  const { WebSocket } = await import('ws');
+  const { once } = await import('node:events');
+  const temp = await testDirectory('live');
+  const server = await startShare(temp, 0, temp, '127.0.0.1');
+  async function pair() {
+    const r = await fetch(server.pairingUrl, { redirect: 'manual' });
+    return r.headers.get('set-cookie').split(';')[0];
+  }
+  async function connect(cookie) {
+    const ws = new WebSocket(server.url.replace('http:', 'ws:') + '/events', {
+      origin: server.url,
+      headers: { cookie },
+    });
+    const [data] = await once(ws, 'message');
+    return { ws, policy: JSON.parse(data).policy };
+  }
+  try {
+    const c1 = await pair(),
+      c2 = await pair();
+    const a = await connect(c1),
+      b = await connect(c2);
+    assert.equal(a.policy.rename, false);
+    const updates = Promise.all([once(a.ws, 'message'), once(b.ws, 'message')]);
+    server.setPolicy({ rename: true, delete: false, hideDotfiles: true });
+    for (const [data] of await updates) assert.equal(JSON.parse(data).policy.rename, true);
+    a.ws.close();
+    await once(a.ws, 'close');
+    server.setPolicy({ rename: false, delete: true, hideDotfiles: true });
+    const again = await connect(c1);
+    assert.equal(again.policy.delete, true);
+    const closed = Promise.all([once(again.ws, 'close'), once(b.ws, 'close')]);
+    server.reset();
+    await closed;
+    await assert.rejects(connect(c1), /403/);
+  } finally {
+    await server.stop();
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+test('a saved network selection never silently switches adapters', async () => {
+  const { lanAddress } = await import('../src/main/share.ts');
+  const choices = [
+    { name: 'en0', address: '192.0.2.1' },
+    { name: 'en1', address: '192.0.2.2' },
+  ];
+  assert.equal(lanAddress('en1', choices), '192.0.2.2');
+  assert.throws(() => lanAddress('missing', choices), /unavailable/);
+});

@@ -188,8 +188,7 @@ try {
     () =>
       !document.querySelector('video').seeking && document.querySelector('video').currentTime > 3.1,
   );
-  await visitor.getByRole('link', { name: 'About', exact: true }).click();
-  await visitor.getByRole('heading', { name: 'About Givetron' }).waitFor();
+  await visitor.getByText('Connected', { exact: true }).waitFor();
   await app.evaluate(({ app }) => app.emit('activate'));
   await owner.getByRole('button', { name: 'Stop sharing' }).click();
   await owner.getByRole('button', { name: 'Start sharing' }).waitFor();
@@ -205,7 +204,7 @@ try {
   await owner.getByRole('button', { name: 'Settings', exact: true }).click();
   assert.equal(await owner.getByLabel('Sharing port').inputValue(), String(port));
   console.log(
-    'PASS packaged application: migration, picker result, occupied-port retry, QR decode, locked settings, hidden-window sharing, Chromium search/download SHA-256, audio/video playback and seeking, About, Stop, restart, Quit and relaunch.',
+    'PASS packaged application: migration, picker result, occupied-port retry, QR decode, locked settings, hidden-window sharing, Chromium search/download SHA-256, audio/video playback and seeking, connection status, Stop, restart, Quit and relaunch.',
   );
 } finally {
   try {

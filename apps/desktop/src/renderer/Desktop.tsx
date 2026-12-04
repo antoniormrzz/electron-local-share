@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { defaultPolicy } from '@givetron/protocol';
 import { QRCodeSVG } from 'qrcode.react';
 import type { DesktopApi, DesktopState } from '@givetron/protocol';
 import mark from '../../assets/icon.svg';
@@ -11,9 +12,11 @@ declare global {
 
 export default function Desktop() {
   const [state, setState] = useState<DesktopState>();
-  const [view, setView] = useState<'share' | 'settings' | 'about'>('share');
+  const [view, setView] = useState<'share' | 'settings'>('share');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [notice, setNotice] = useState('');
+  const [adapter, setAdapter] = useState('');
   const [port, setPort] = useState('');
   const [folder, setFolder] = useState('');
   useEffect(() => {
@@ -26,6 +29,7 @@ export default function Desktop() {
   }, []);
   async function perform(action: () => Promise<void>) {
     setBusy(true);
+    setNotice('');
     setMessage('');
     try {
       await action();
@@ -43,7 +47,9 @@ export default function Desktop() {
   function changeView(next: typeof view) {
     setMessage('');
     if (state) {
+      setAdapter(state.settings.adapter ?? '');
       setPort(String(state.settings.port));
+      void window.givetron.state().then(setState);
       setFolder(state.settings.folder);
     }
     setView(next);
@@ -71,13 +77,9 @@ export default function Desktop() {
           >
             Settings
           </button>
-          <button
-            disabled={busy}
-            aria-current={view === 'about' ? 'page' : undefined}
-            onClick={() => changeView('about')}
-          >
-            About
-          </button>
+          <a target="_blank" rel="noreferrer" href="https://givetron.netlify.app/">
+            Website
+          </a>
         </nav>
       </header>
       {state && view === 'share' && (
@@ -100,7 +102,7 @@ export default function Desktop() {
               <p className="hint">
                 {url
                   ? 'Paired browsers on this network can open and download files.'
-                  : 'Start sharing to give devices on your network read-only access to this folder.'}
+                  : 'Start sharing to pair a browser on your local network.'}
               </p>
               <button
                 className="primary"
@@ -122,6 +124,22 @@ export default function Desktop() {
                   </div>
                   <strong>Scan to open</strong>
                   <output>{url}</output>
+                  <div className="copy-links">
+                    {(['short', 'pairing'] as const).map((kind) => (
+                      <button
+                        key={kind}
+                        disabled={busy}
+                        onClick={() =>
+                          perform(async () => {
+                            await window.givetron.copy(kind);
+                            setNotice('Copied to clipboard.');
+                          })
+                        }
+                      >
+                        {kind === 'short' ? 'Copy URL' : 'Copy pairing URL'}
+                      </button>
+                    ))}
+                  </div>
                 </>
               ) : (
                 <>
@@ -135,7 +153,7 @@ export default function Desktop() {
             </div>
           </section>
           <footer>
-            Read-only access <span>•</span> Local network
+            Paired browsers <span>•</span> Local network
           </footer>
         </>
       )}
@@ -148,12 +166,26 @@ export default function Desktop() {
             onSubmit={(e) => {
               e.preventDefault();
               void perform(async () => {
-                setState(await window.givetron.save(Number(port), folder));
+                setState(await window.givetron.save(Number(port), folder, adapter));
+                if (folder !== state.settings.folder)
+                  setNotice(
+                    'Shared folder changed. Previously paired browsers still have access. You can reset connections in Settings.',
+                  );
                 setView('share');
               });
             }}
           >
-            {url && <p role="status">Stop sharing before editing Settings.</p>}
+            {url && (
+              <p role="status" className="lock-note">
+                Stop sharing to change the folder, port, or network connection.{' '}
+                <button
+                  type="button"
+                  onClick={() => perform(async () => setState(await window.givetron.stop()))}
+                >
+                  Stop sharing
+                </button>
+              </p>
+            )}
             <fieldset disabled={busy || !!url}>
               <label>Shared folder</label>
               <div className="folder-line">
@@ -180,6 +212,20 @@ export default function Desktop() {
                 value={port}
                 onChange={(e) => setPort(e.target.value)}
               />
+              <label htmlFor="adapter">Network connection</label>
+              <select id="adapter" value={adapter} onChange={(e) => setAdapter(e.target.value)}>
+                <option value="">Automatic</option>
+                {adapter && !state.adapters?.some((a) => a.name === adapter) && (
+                  <option value={adapter}>{adapter} (unavailable)</option>
+                )}
+                {state.adapters
+                  ?.filter((a, i, all) => all.findIndex((b) => b.name === a.name) === i)
+                  .map((a) => (
+                    <option key={a.name} value={a.name}>
+                      {a.name} · {a.address}
+                    </option>
+                  ))}
+              </select>
               <button className="primary" type="submit">
                 Save settings
               </button>
@@ -187,25 +233,62 @@ export default function Desktop() {
           </form>
         </>
       )}
-      {view === 'about' && (
-        <>
-          <div className="heading">
-            <h1>About Givetron</h1>
-          </div>
-          <section className="about">
-            <p>Givetron shares one folder with browsers on your local network.</p>
-            <p>
-              Free and open-source software by{' '}
-              <a target="_blank" href="https://github.com/antoniormrzz">
-                Antonio Ramirez
-              </a>
-              . MIT License.
-            </p>
-            <a target="_blank" href="mailto:sepehralizade@live.com">
-              Contact Antonio
-            </a>
-          </section>
-        </>
+      {state && view === 'settings' && (
+        <section className="preferences" aria-label="Sharing preferences">
+          <h2>Browser access</h2>
+          {(['hideDotfiles', 'rename', 'delete'] as const).map((key) => (
+            <label key={key}>
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={(state.settings.policy ?? defaultPolicy)[key]}
+                onChange={(e) => {
+                  const value = e.target.checked;
+                  void perform(async () => setState(await window.givetron.setPolicy(key, value)));
+                }}
+              />
+              {
+                { hideDotfiles: 'Hide dotfiles', rename: 'Allow rename', delete: 'Allow delete' }[
+                  key
+                ]
+              }
+            </label>
+          ))}
+          <button
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm('Disconnect all paired browsers and require a new scan?'))
+                void perform(async () => {
+                  setState(await window.givetron.reset());
+                  setNotice('Connections reset. Scan the new QR code to pair again.');
+                });
+            }}
+          >
+            Reset connections
+          </button>
+          <h2>Startup</h2>
+          <label>
+            <input
+              type="checkbox"
+              checked={state.login === 'enabled' || state.login === 'requires-approval'}
+              disabled={busy || state.login === 'unavailable'}
+              onChange={(e) => {
+                const value = e.target.checked;
+                void perform(async () => setState(await window.givetron.setLogin(value)));
+              }}
+            />
+            Start at login
+          </label>
+          {state.login === 'unavailable' && <small>Available in the installed app.</small>}
+          {state.login === 'requires-approval' && (
+            <small>Approve Givetron in your system login settings.</small>
+          )}
+        </section>
+      )}
+      {notice && (
+        <p role="status" className="toast">
+          {notice}
+        </p>
       )}
       {(message || state?.issue) && <p role="alert">{message || state?.issue}</p>}
     </main>

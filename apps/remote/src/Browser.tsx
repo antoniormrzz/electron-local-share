@@ -1,17 +1,18 @@
+import { useConnection } from './use-connection';
 import { useEffect, useState } from 'react';
 import { searchFiles } from '@givetron/protocol';
 import type { SharedFile } from '@givetron/protocol';
 import './styles.css';
 
 export default function Browser() {
-  const about = location.pathname === '/about';
+  const connection = useConnection();
   const [files, setFiles] = useState<SharedFile[]>([]);
   const [query, setQuery] = useState('');
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
   const [playing, setPlaying] = useState<SharedFile | null>(null);
   useEffect(() => {
-    if (about) return;
+    if (connection.status !== 'Connected') return;
     const controller = new AbortController();
     fetch('/api/filelist', { signal: controller.signal })
       .then(async (r) => {
@@ -23,7 +24,7 @@ export default function Browser() {
         if (!controller.signal.aborted) setPhase('error');
       });
     return () => controller.abort();
-  }, [about, attempt]);
+  }, [connection.status, connection.revision, attempt]);
   const filtered = searchFiles(files, query);
   return (
     <main>
@@ -32,19 +33,14 @@ export default function Browser() {
           <img src="/icon.svg" alt="" />
           Givetron
         </a>
-        <a href={about ? '/files' : '/about'}>{about ? 'Files' : 'About'}</a>
+        <span role="status" className="connection-status">
+          {connection.status}
+        </span>
+        <a href="https://givetron.netlify.app/" rel="noreferrer">
+          Website
+        </a>
       </header>
-      {about ? (
-        <section>
-          <h1>About Givetron</h1>
-          <p>Open, play and download files shared by a computer on your local network.</p>
-          <p>
-            Made by <a href="https://github.com/antoniormrzz">Antonio Ramirez</a>. Free software
-            under the MIT License.
-          </p>
-          <a href="mailto:sepehralizade@live.com">Contact Antonio</a>
-        </section>
-      ) : (
+      {connection.status === 'Connected' ? (
         <>
           <div className="heading">
             <h1>Shared files</h1>
@@ -142,6 +138,12 @@ export default function Browser() {
             </ul>
           )}
         </>
+      ) : (
+        <p>
+          {connection.status === 'Pair again'
+            ? 'Scan the current QR code to pair again.'
+            : 'Waiting for the desktop…'}
+        </p>
       )}
     </main>
   );

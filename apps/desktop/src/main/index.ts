@@ -1,11 +1,23 @@
 import { Pairings } from './pairings.ts';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, Tray } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  clipboard,
+  nativeImage,
+  shell,
+  Tray,
+} from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { DesktopState } from '@givetron/protocol';
-import { startShare } from './share';
+import { defaultPolicy } from '@givetron/protocol';
+import { getLoginStartup, setLoginStartup } from './login-startup.ts';
+import { adapters, lanAddress, startShare } from './share';
 import { loadSettings, saveSettings, validPort } from './settings';
 
 const rendererUrl = MAIN_WINDOW_VITE_DEV_SERVER_URL
@@ -17,7 +29,9 @@ let state: DesktopState;
 let listener: Awaited<ReturnType<typeof startShare>> | undefined;
 let pendingFolder: string | undefined;
 let pairs: Pairings;
+let updateTray = () => {};
 function publish() {
+  updateTray();
   if (listener) state.pairingUrl = listener.pairingUrl;
   else delete state.pairingUrl;
   if (window && !window.isDestroyed()) window.webContents.send('share:changed', state);
@@ -25,6 +39,14 @@ function publish() {
 let quitting = false;
 let queue = Promise.resolve();
 
+function enqueue(work: () => unknown) {
+  const result = queue.then(work);
+  queue = result.then(
+    () => {},
+    () => {},
+  );
+  return result;
+}
 function handle(channel: string, fn: (...args: unknown[]) => unknown) {
   ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
     if (
@@ -37,12 +59,7 @@ function handle(channel: string, fn: (...args: unknown[]) => unknown) {
     // A native picker can stay open until its parent closes. Quit only waits for
     // operations that mutate the saved preferences or listening server.
     if (channel === 'share:choose') return fn(...args);
-    const result = queue.then(() => fn(...args));
-    queue = result.then(
-      () => {},
-      () => {},
-    );
-    return result;
+    return enqueue(() => fn(...args));
   });
 }
 
@@ -67,6 +84,8 @@ app
     const userData = app.getPath('userData');
     pairs = new Pairings(userData);
     state = await loadSettings(userData, app.getPath('appData'), app.getPath('home'));
+    state.login = await getLoginStartup(app).catch(() => 'unavailable' as const);
+    state.adapters = adapters();
     const remote = app.isPackaged
       ? path.join(process.resourcesPath, 'remote')
       : path.resolve(app.getAppPath(), '../remote/dist');
@@ -92,8 +111,7 @@ app
       if (url !== rendererUrl) event.preventDefault();
     });
     window.webContents.setWindowOpenHandler(({ url }) => {
-      if (['https://github.com/antoniormrzz', 'mailto:sepehralizade@live.com'].includes(url))
-        void shell.openExternal(url);
+      if (url === 'https://givetron.netlify.app/') void shell.openExternal(url);
       return { action: 'deny' };
     });
     window.on('close', (event) => {
@@ -103,14 +121,28 @@ app
       }
     });
     tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 20, height: 20 }));
-    tray.setToolTip('Givetron');
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: 'Open Givetron', click: showWindow },
-        { type: 'separator' },
-        { label: 'Quit', click: () => app.quit() },
-      ]),
-    );
+    updateTray = () => {
+      tray.setToolTip(listener ? 'Givetron · Sharing on' : 'Givetron · Sharing off');
+      tray.setContextMenu(
+        Menu.buildFromTemplate([
+          { label: listener ? 'Sharing on' : 'Sharing off', enabled: false },
+          { label: 'Open Givetron', click: showWindow },
+          {
+            label: listener ? 'Stop sharing' : 'Start sharing',
+            enabled: !state.issue,
+            click: () => {
+              void enqueue(() => (listener ? stop() : start())).catch((error) => {
+                showWindow();
+                void dialog.showMessageBox(window, { message: String(error.message) });
+              });
+            },
+          },
+          { type: 'separator' },
+          { label: 'Quit', click: () => app.quit() },
+        ]),
+      );
+    };
+    updateTray();
     tray.on('click', showWindow);
     app.on('activate', showWindow);
     handle('share:reset', () => {
@@ -118,7 +150,35 @@ app
       else pairs.reset();
       return state;
     });
-    handle('share:state', () => state);
+    handle('share:state', () => {
+      state.adapters = adapters();
+      return state;
+    });
+    handle('share:copy', (kind) => {
+      if (!listener || (kind !== 'short' && kind !== 'pairing'))
+        throw new Error('Start sharing to copy the address.');
+      clipboard.writeText(kind === 'short' ? listener.url : listener.pairingUrl);
+    });
+    handle('share:login', async (value) => {
+      if (typeof value !== 'boolean') throw new Error('Invalid login preference.');
+      state.login = await setLoginStartup(app, value);
+      publish();
+      return state;
+    });
+    handle('share:policy', async (key, value) => {
+      if (
+        (key !== 'rename' && key !== 'delete' && key !== 'hideDotfiles') ||
+        typeof value !== 'boolean'
+      )
+        throw new Error('Invalid permission.');
+      const policy = { ...defaultPolicy, ...state.settings.policy, [key]: value };
+      const settings = { ...state.settings, policy };
+      await saveSettings(userData, settings);
+      state.settings = settings;
+      listener?.setPolicy(policy);
+      publish();
+      return state;
+    });
     handle('share:choose', async () => {
       requireStopped();
       const choice = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
@@ -126,7 +186,7 @@ app
       pendingFolder = choice.filePaths[0];
       return pendingFolder ?? null;
     });
-    handle('share:save', async (port, folder) => {
+    handle('share:save', async (port, folder, adapter) => {
       requireStopped();
       if (!validPort(port)) throw new Error('Choose a port between 1 and 65535.');
       if (
@@ -141,21 +201,27 @@ app
       } catch {
         throw new Error('Folder is unavailable. Choose a readable folder.');
       }
-      await saveSettings(userData, { port, folder });
-      state = { settings: { port, folder }, url: null, issue: null };
+      if (typeof adapter !== 'string' || (adapter && !adapters().some((a) => a.name === adapter)))
+        throw new Error('Choose an available network connection.');
+      const settings = { ...state.settings, port, folder, adapter };
+      await saveSettings(userData, settings);
+      state.settings = settings;
+      state.issue = null;
+      publish();
       pendingFolder = undefined;
       return state;
     });
-    handle('share:start', async () => {
+    async function start() {
       if (listener || state.issue) return state;
       try {
         listener = await startShare(
           state.settings.folder,
           state.settings.port,
           remote,
-          undefined,
+          lanAddress(state.settings.adapter),
           pairs,
           publish,
+          state.settings.policy,
         );
         state.url = listener.url;
         publish();
@@ -168,7 +234,8 @@ app
         throw error;
       }
       return state;
-    });
+    }
+    handle('share:start', start);
     handle('share:stop', stop);
     await window.loadURL(rendererUrl);
   })
