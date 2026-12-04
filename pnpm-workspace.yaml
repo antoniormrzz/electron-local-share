@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - libs/*
+nodeLinker: hoisted
+strictPeerDependencies: true
+savePrefix: ''
+allowBuilds:
+  electron: true
+  sharp: true
+  macos-alias: true
+  fs-xattr: true

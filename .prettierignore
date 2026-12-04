@@ -1,0 +1,10 @@
+**/node_modules/
+**/out/
+**/dist/
+**/.vite/
+**/resources/
+pnpm-lock.yaml
+patches/
+givetron-electron/
+givetron-ui/
+givetron-remote/

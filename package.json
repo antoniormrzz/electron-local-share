@@ -1,0 +1,41 @@
+{
+  "name": "givetron",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only file sharing over the local network.",
+  "author": "Antonio Ramirez",
+  "homepage": "https://givetron.netlify.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/antoniormrzz/electron-local-share.git"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.15.0 <25"
+  },
+  "packageManager": "pnpm@12.26.0",
+  "scripts": {
+    "dev": "pnpm --filter @givetron/remote build && pnpm --parallel --filter @givetron/remote --filter @givetron/desktop run dev:host",
+    "dev:remote": "pnpm --filter @givetron/remote dev",
+    "build": "pnpm --filter @givetron/remote build && pnpm --filter @givetron/desktop build",
+    "lint": "eslint \"apps/**/*.{ts,tsx}\" \"libs/**/*.ts\"",
+    "typecheck": "pnpm --recursive --if-present typecheck",
+    "test": "node --test apps/desktop/test/*.test.mjs",
+    "format": "prettier --write --ignore-unknown .",
+    "format:check": "prettier --check --ignore-unknown .",
+    "package": "pnpm --filter @givetron/remote build && pnpm --filter @givetron/desktop package",
+    "make": "pnpm --filter @givetron/remote build && pnpm --filter @givetron/desktop make",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "eslint": "10.15.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.8",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "playwright-core": "1.65.2",
+    "jsqr": "1.4.0"
+  }
+}
