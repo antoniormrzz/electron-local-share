@@ -25,9 +25,30 @@ try {
     downloadsPath: temp,
   });
   const page = browser.pages()[0];
+  await page.clock.install();
   await page.goto(server.pairingUrl);
   await page.getByText('Example.txt', { exact: true }).waitFor();
+  for (const colorScheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme });
+    for (const width of [320, 390, 1100]) {
+      await page.setViewportSize({ width, height: 720 });
+      assert(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <= innerWidth &&
+            getComputedStyle(document.querySelector('.surface')).backgroundImage === 'none',
+        ),
+      );
+      await page.screenshot({ path: path.join(temp, colorScheme + '-' + width + '.png') });
+    }
+  }
+  await page.clock.pauseAt(new Date(Date.now() + 60000));
+  await page.getByRole('searchbox').fill('miss');
+  await page.clock.runFor(200);
   await page.getByRole('searchbox').fill('missing');
+  await page.clock.runFor(249);
+  assert.equal(await page.locator('li').count(), 1);
+  await page.clock.runFor(1);
   await page.getByText('No filenames match your search.').waitFor();
   assert.equal(await page.locator('li').count(), 0);
   console.log('Headless browser check passed.');

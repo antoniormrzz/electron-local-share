@@ -10,11 +10,11 @@
     'Segoe UI',
     system-ui,
     sans-serif;
-  background-color: #f4f2ea;
-  background-image:
-    linear-gradient(#292e2110 1px, transparent 1px),
-    linear-gradient(90deg, #292e2110 1px, transparent 1px);
-  background-size: 24px 24px;
+  --paper: #f5f4ed;
+  --field: #fffef9;
+  --soft: #e9ecde;
+  --focus: #536813;
+  background: var(--paper);
 }
 * {
   box-sizing: border-box;
@@ -22,12 +22,54 @@
 body {
   margin: 0;
 }
-main {
-  width: min(100%, 740px);
-  padding: 24px clamp(20px, 5vw, 40px) 50px;
+.surface,
+.bar {
+  max-width: 820px;
   margin: auto;
+  padding: 0 clamp(16px, 4vw, 36px);
 }
-header,
+.surface {
+  min-height: calc(100dvh - 76px);
+  padding-bottom: 48px;
+  background: var(--paper);
+}
+header {
+  color: #f4f2ea;
+  background-color: #1c211a;
+  background-image:
+    linear-gradient(#ecf0c90b 1px, transparent 1px),
+    linear-gradient(90deg, #ecf0c90b 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 76px;
+}
+.connection-status {
+  margin-left: auto;
+  font:
+    0.82rem ui-monospace,
+    monospace;
+  color: #e2ed95;
+}
+.bar > a:last-child {
+  font-size: 0.85rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ink: #f3f3e7;
+    --muted: #bdc3b1;
+    --rule: #41483b;
+    --paper: #1c201a;
+    --field: #262b23;
+    --soft: #303829;
+    --focus: #e8ec76;
+    --accent: #47512c;
+  }
+}
 .brand,
 .heading,
 .search,
@@ -36,16 +78,11 @@ li,
   display: flex;
   align-items: center;
 }
-header {
-  justify-content: space-between;
-  border-bottom: 2px solid var(--ink);
-  padding-bottom: 18px;
-}
 a {
   color: inherit;
   text-underline-offset: 3px;
 }
-header > a {
+.bar > a {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -83,15 +120,15 @@ small {
 }
 .count {
   font-size: 0.8rem;
-  background: #e5e8d8;
-  color: #414935;
+  background: var(--soft);
+  color: var(--ink);
   border: 1px solid #aab398;
   padding: 4px 9px;
   border-radius: 6px;
   white-space: nowrap;
 }
 .search {
-  background: #fffef7;
+  background: var(--field);
   border: 1px solid #737b66;
   gap: 11px;
   border-radius: 7px;
@@ -99,7 +136,7 @@ small {
   padding: 0 13px;
 }
 .search:focus-within {
-  outline: 2px solid #56651b;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 input {
@@ -113,7 +150,7 @@ input {
   outline: 0;
 }
 input::placeholder {
-  color: #606656;
+  color: var(--muted);
 }
 svg {
   width: 22px;
@@ -160,7 +197,7 @@ small {
 .download {
   justify-content: center;
   border: 1px solid #aeb59d;
-  background: #ebeddc;
+  background: var(--soft);
   width: 44px;
   height: 44px;
   border-radius: 7px;
@@ -171,12 +208,12 @@ small {
 }
 a:focus-visible,
 button:focus-visible {
-  outline: 3px solid #526318;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 button {
   color: var(--ink);
-  background: #eaedc8;
+  background: var(--soft);
   border: 1px solid #737b66;
   border-radius: 5px;
   min-height: 44px;
@@ -185,7 +222,7 @@ button {
   cursor: pointer;
 }
 .player {
-  background: #e6e9d9;
+  background: var(--soft);
   border: 1px solid #a9b199;
   border-radius: 8px;
   padding: 15px;
