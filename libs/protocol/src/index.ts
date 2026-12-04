@@ -1,4 +1,7 @@
 export interface SharedFile {
+  kind: 'file' | 'folder' | 'link';
+  preview?: 'image' | 'video';
+  relative: string;
   media?: 'audio' | 'video';
   name: string;
   size: string;

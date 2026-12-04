@@ -1,6 +1,6 @@
 // Headless Chromium uses a throwaway profile. The desktop and system tray never start.
 import assert from 'node:assert/strict';
-import { mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdir, writeFile, rm, copyFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
@@ -24,6 +24,17 @@ try {
     viewport: { width: 390, height: 720 },
     downloadsPath: temp,
   });
+  const album = path.join(folder, 'Listening room');
+  await mkdir(album);
+  await copyFile(
+    fileURLToPath(new URL('../apps/desktop/test/fixtures/seek.webm', import.meta.url)),
+    path.join(album, 'Clip.webm'),
+  );
+  await copyFile(
+    fileURLToPath(new URL('../apps/desktop/assets/tray.png', import.meta.url)),
+    path.join(album, 'Cover.png'),
+  );
+  const before = await readdir(folder, { recursive: true });
   const page = browser.pages()[0];
   await page.clock.install();
   await page.goto(server.pairingUrl);
@@ -47,10 +58,22 @@ try {
   await page.clock.runFor(200);
   await page.getByRole('searchbox').fill('missing');
   await page.clock.runFor(249);
-  assert.equal(await page.locator('li').count(), 1);
+  assert.equal(await page.locator('li').count(), 2);
   await page.clock.runFor(1);
   await page.getByText('No filenames match your search.').waitFor();
   assert.equal(await page.locator('li').count(), 0);
+  await page.getByRole('searchbox').fill('');
+  await page.clock.runFor(250);
+  await page.locator('.file').filter({ hasText: 'Listening room' }).click();
+  await page.getByText('Clip.webm', { exact: true }).waitFor();
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('canvas')].length === 2 &&
+      [...document.querySelectorAll('canvas')].every((c) => c.style.opacity === '1'),
+  );
+  await page.goBack();
+  await page.getByText('Example.txt', { exact: true }).waitFor();
+  assert.deepEqual(await readdir(folder, { recursive: true }), before);
   console.log('Headless browser check passed.');
 } finally {
   await browser?.close();

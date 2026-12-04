@@ -101,6 +101,23 @@ export async function startShare(
     if (!current.isDirectory() || !sameFile(original, current) || (await realpath(root)) !== root)
       throw new Error('Folder changed');
   }
+  function visible(name: string) {
+    return safeName(name) && !name.includes('\\') && !(policy.hideDotfiles && name.startsWith('.'));
+  }
+  async function directory(relative: unknown) {
+    await checkRoot();
+    if (typeof relative !== 'string') throw new Error('Invalid folder');
+    let current = root;
+    let info = original;
+    for (const part of relative === '' ? [] : relative.split('/')) {
+      if (!visible(part)) throw new Error('Unavailable folder');
+      current = path.join(current, part);
+      info = await lstat(current);
+      if (!info.isDirectory() || info.dev !== original.dev || (await realpath(current)) !== current)
+        throw new Error('Unavailable folder');
+    }
+    return { path: current, info };
+  }
   const app = express();
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
@@ -150,46 +167,75 @@ export async function startShare(
     next();
   });
   app.get('/api/status', (_req, res) => res.status(204).end());
-  app.get('/api/filelist', async (_req, res) => {
+  app.get('/api/filelist', async (req, res) => {
     try {
-      await checkRoot();
-      const entries = await readdir(root, { withFileTypes: true });
+      const relative = req.query.dir ?? '';
+      const parent = await directory(relative);
+      const entries = await readdir(parent.path, { withFileTypes: true });
       const files: (SharedFile & { mtime: number })[] = [];
       for (const entry of entries) {
-        if (!entry.isFile() || !safeName(entry.name)) continue;
-        const info = await lstat(path.join(root, entry.name)).catch(() => null);
-        if (info?.isFile()) {
-          const mime = inlineType(entry.name);
+        if (!visible(entry.name)) continue;
+        const info = await lstat(path.join(parent.path, entry.name)).catch(() => null);
+        if (info && (info.isFile() || info.isDirectory() || info.isSymbolicLink())) {
+          const kind = info.isDirectory()
+            ? 'folder'
+            : info.isSymbolicLink() || /\.(lnk|alias)$/i.test(entry.name)
+              ? 'link'
+              : 'file';
+          const mime = kind === 'file' ? inlineType(entry.name) : undefined;
+          const itemPath = relative ? relative + '/' + entry.name : entry.name;
           files.push({
             ...(mime?.startsWith('video/')
               ? { media: 'video' as const }
               : mime?.startsWith('audio/')
                 ? { media: 'audio' as const }
                 : {}),
+            kind,
+            relative: itemPath,
+            ...(mime?.startsWith('image/')
+              ? { preview: 'image' as const }
+              : mime?.startsWith('video/')
+                ? { preview: 'video' as const }
+                : {}),
             name: entry.name,
-            size: readableSize(info.size),
-            url: encodeURIComponent(entry.name),
+            size:
+              kind === 'folder' ? 'Folder' : kind === 'link' ? 'Shortcut' : readableSize(info.size),
+            url: itemPath.split('/').map(encodeURIComponent).join('/'),
             mtime: info.mtimeMs,
           });
         }
       }
-      await checkRoot();
+      if (!sameFile(parent.info, (await directory(relative)).info)) throw new Error();
       files.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
-      res.json(files.map(({ name, size, url, media }) => ({ name, size, url, media })));
+      res.json(
+        files
+          .filter((file) => visible(file.name))
+          .map((file) => ({
+            name: file.name,
+            size: file.size,
+            url: file.url,
+            media: file.media,
+            kind: file.kind,
+            relative: file.relative,
+            preview: file.preview,
+          })),
+      );
     } catch {
       res.status(503).json({ error: 'Shared folder is unavailable.' });
     }
   });
   async function serveFile(req: Request, res: Response) {
-    const name = req.params.filename;
-    if (typeof name !== 'string' || !safeName(name)) {
+    const parts = req.params.filename;
+    const name = Array.isArray(parts) ? parts.at(-1) : undefined;
+    if (!Array.isArray(parts) || !parts.every(visible) || !name) {
       res.sendStatus(404);
       return;
     }
     let handle: FileHandle | undefined;
     try {
-      await checkRoot();
-      const full = path.join(root, name);
+      const parentPath = parts.slice(0, -1).join('/');
+      const parent = await directory(parentPath);
+      const full = path.join(parent.path, name);
       const before = await lstat(full);
       if (!before.isFile()) {
         res.sendStatus(404);
@@ -200,7 +246,8 @@ export async function startShare(
         constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
       );
       const info = await handle.stat();
-      await checkRoot();
+      if (!sameFile(parent.info, (await directory(parentPath)).info) || !visible(name))
+        throw new Error();
       if (
         !info.isFile() ||
         !sameFile(info, before) ||
@@ -243,7 +290,7 @@ export async function startShare(
       await handle?.close();
     }
   }
-  app.get('/api/file/:filename', serveFile);
+  app.get('/api/file/*filename', serveFile);
   app.get('/settings', (_req, res) => res.redirect('/files'));
   app.get(['/', '/files'], (_req, res) => res.sendFile('index.html', { root: assets }));
   app.use(express.static(assets, { index: false, redirect: false }));

@@ -1,3 +1,4 @@
+import Thumbnail from './Thumbnail';
 import { useConnection } from './use-connection';
 import { useEffect, useState } from 'react';
 import { searchFiles } from '@givetron/protocol';
@@ -24,7 +25,7 @@ export default function Browser() {
       </header>
       <section className="surface">
         {connection.status === 'Connected' ? (
-          <FileViewer revision={connection.revision} />
+          <FileViewer key={String(connection.policy.hideDotfiles)} revision={connection.revision} />
         ) : (
           <p>
             {connection.status === 'Pair again'
@@ -38,6 +39,9 @@ export default function Browser() {
 }
 
 function FileViewer({ revision }: { revision: number }) {
+  const dir = new URLSearchParams(location.search).get('dir') ?? '';
+  const directoryUrl = (value: string) =>
+    '/files' + (value ? '?dir=' + encodeURIComponent(value) : '');
   const [files, setFiles] = useState<SharedFile[]>([]);
   const [query, setQuery] = useState('');
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -45,7 +49,7 @@ function FileViewer({ revision }: { revision: number }) {
   const [playing, setPlaying] = useState<SharedFile | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/filelist', { signal: controller.signal })
+    fetch('/api/filelist?dir=' + encodeURIComponent(dir), { signal: controller.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error();
         setFiles(await r.json());
@@ -55,7 +59,7 @@ function FileViewer({ revision }: { revision: number }) {
         if (!controller.signal.aborted) setPhase('error');
       });
     return () => controller.abort();
-  }, [revision, attempt]);
+  }, [revision, attempt, dir]);
   const [applied, setApplied] = useState('');
   useEffect(() => {
     const timer = setTimeout(() => setApplied(query), 250);
@@ -68,10 +72,21 @@ function FileViewer({ revision }: { revision: number }) {
         <h1>Shared files</h1>
         {phase === 'ready' && (
           <span className="count">
-            {files.length} {files.length === 1 ? 'file' : 'files'}
+            {files.length} {files.length === 1 ? 'item' : 'items'}
           </span>
         )}
       </div>
+      {dir && (
+        <nav className="crumbs" aria-label="Folder path">
+          <a href="/files">Shared folder</a>
+          {dir.split('/').map((part, i, parts) => (
+            <span key={i}>
+              {' '}
+              / <a href={directoryUrl(parts.slice(0, i + 1).join('/'))}>{part}</a>
+            </span>
+          ))}
+        </nav>
+      )}
       <label className="search">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="10" cy="10" r="6" />
@@ -130,29 +145,41 @@ function FileViewer({ revision }: { revision: number }) {
         <ul>
           {filtered.map((file) => (
             <li key={file.url}>
-              <a
-                className="file"
-                href={'/api/file/' + file.url}
-                onClick={(e) => {
-                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && file.media) {
-                    e.preventDefault();
-                    setPlaying(file);
+              <Thumbnail file={file} />
+              {file.kind === 'link' ? (
+                <div className="file">
+                  <strong>{file.name}</strong>
+                  <small>Shortcut</small>
+                </div>
+              ) : (
+                <a
+                  className="file"
+                  href={
+                    file.kind === 'folder' ? directoryUrl(file.relative) : '/api/file/' + file.url
                   }
-                }}
-              >
-                <strong>{file.name}</strong>
-                <small>{file.size}</small>
-              </a>
-              <a
-                className="download"
-                aria-label={'Download ' + file.name}
-                href={'/api/file/' + file.url + '?download=1'}
-                download
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
-                </svg>
-              </a>
+                  onClick={(e) => {
+                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && file.media) {
+                      e.preventDefault();
+                      setPlaying(file);
+                    }
+                  }}
+                >
+                  <strong>{file.name}</strong>
+                  <small>{file.size}</small>
+                </a>
+              )}
+              {file.kind === 'file' && (
+                <a
+                  className="download"
+                  aria-label={'Download ' + file.name}
+                  href={'/api/file/' + file.url + '?download=1'}
+                  download
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+                  </svg>
+                </a>
+              )}
             </li>
           ))}
         </ul>

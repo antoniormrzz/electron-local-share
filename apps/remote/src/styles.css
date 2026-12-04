@@ -249,3 +249,31 @@ button {
   font-size: 0.9rem;
   margin-bottom: 0;
 }
+.crumbs {
+  color: var(--muted);
+  margin: 0 0 14px;
+  overflow-wrap: anywhere;
+}
+.crumbs a {
+  display: inline-block;
+  padding: 6px 0;
+}
+.thumbnail {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--soft);
+  color: var(--muted);
+}
+.thumbnail canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}

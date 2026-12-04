@@ -50,12 +50,13 @@ test('flat sorted listing, literal encoded names, search, range and explicit dow
   await writeFile(path.join(f.folder, name), bytes);
   const list = await (await f.fetch(url + '/api/filelist')).json();
   assert.deepEqual(
-    list.map((f) => f.name),
+    list.filter((f) => f.kind === 'file').map((f) => f.name),
     [name, 'older.html'],
   );
-  assert.deepEqual(searchFiles(list, 'NOtEs'), [list[0]]);
-  assert.equal(list[0].url, encodeURIComponent(name));
-  const link = url + '/api/file/' + list[0].url;
+  const item = list.find((f) => f.name === name);
+  assert.deepEqual(searchFiles(list, 'NOtEs'), [item]);
+  assert.equal(item.url, encodeURIComponent(name));
+  const link = url + '/api/file/' + item.url;
   const response = await f.fetch(link);
   assert.equal(response.status, 200);
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
@@ -91,7 +92,7 @@ test('declines linked entries and a replaced root', async (t) => {
   const url = await f.start();
   if (process.platform !== 'win32') {
     await symlink(path.join(f.assets, 'index.html'), path.join(f.folder, 'shortcut'));
-    assert.deepEqual(await (await f.fetch(url + '/api/filelist')).json(), []);
+    assert.equal((await (await f.fetch(url + '/api/filelist')).json())[0].kind, 'link');
     assert.equal((await f.fetch(url + '/api/file/shortcut')).status, 404);
   }
   await rename(f.folder, f.folder + '-old');
@@ -196,5 +197,27 @@ test('browser media metadata agrees with the streamed content type', async (t) =
     const head = await f.fetch(url + '/api/file/' + file.url, { method: 'HEAD' });
     assert.equal(head.headers.get('content-type').split('/')[0], kind);
     assert.equal(head.headers.get('content-length'), '0');
+  }
+});
+test('nested lists and direct files respect dotfiles and directory links', async (t) => {
+  const f = await fixture(t);
+  const url = await f.start();
+  await mkdir(path.join(f.folder, 'Music', '.notes'), { recursive: true });
+  await writeFile(path.join(f.folder, 'Music', '100% mix.txt'), 'listen');
+  await writeFile(path.join(f.folder, 'Music', '.notes', 'title.txt'), 'private');
+  await writeFile(path.join(f.folder, '.DS_Store'), 'hidden');
+  const list = async (dir) =>
+    (await f.fetch(url + '/api/filelist?dir=' + encodeURIComponent(dir))).json();
+  assert.deepEqual(
+    (await list('')).map((f) => f.name),
+    ['Music'],
+  );
+  const [entry] = await list('Music');
+  assert.equal(entry.relative, 'Music/100% mix.txt');
+  assert.equal(await (await f.fetch(url + '/api/file/' + entry.url)).text(), 'listen');
+  assert.equal((await f.fetch(url + '/api/file/Music/.notes/title.txt')).status, 404);
+  if (process.platform !== 'win32') {
+    await symlink(f.assets, path.join(f.folder, 'linked-folder'));
+    assert.equal((await f.fetch(url + '/api/file/linked-folder/index.html')).status, 404);
   }
 });
