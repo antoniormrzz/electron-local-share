@@ -274,10 +274,10 @@ function FileViewer({
           {filtered.map((file) => (
             <li key={file.url}>
               <Thumbnail key={file.version} file={file} />
-              {file.kind === 'link' ? (
+              {file.kind === 'link' || file.kind === 'restricted' ? (
                 <div className="file">
                   <strong>{file.name}</strong>
-                  <small>Shortcut</small>
+                  <small>{file.size}</small>
                 </div>
               ) : (
                 <a

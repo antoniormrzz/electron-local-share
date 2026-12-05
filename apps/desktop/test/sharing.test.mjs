@@ -348,3 +348,49 @@ test('paired editor lease blocks another tab and file edits but permits readers 
   server.setPolicy({ ...policy, editText: false });
   assert.equal((await (await req('document/a.txt')).json()).editing, false);
 });
+
+test('private application directories stay inaccessible when an ancestor is shared', async (t) => {
+  const dir = await testDirectory('private-folders');
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const root = path.join(dir, 'share');
+  const priv = path.join(root, 'profile'),
+    child = path.join(priv, 'nested');
+  await mkdir(child, { recursive: true });
+  await writeFile(path.join(child, 'private.txt'), 'private fixture');
+  const assets = path.join(dir, 'viewer');
+  await mkdir(assets);
+  const args = [
+    0,
+    assets,
+    '127.0.0.1',
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { privateDirectories: [priv] },
+  ];
+  await assert.rejects(startShare(child, ...args), /Choose a share outside/);
+  const share = await startShare(root, ...args);
+  t.after(() => share.stop());
+  const cookie = (await fetch(share.pairingUrl, { redirect: 'manual' })).headers
+    .get('set-cookie')
+    .split(';')[0];
+  const get = (route) => fetch(share.url + route, { headers: { cookie } });
+  assert.deepEqual(await (await get('/api/filelist')).json(), []);
+  for (const route of [
+    '/api/filelist?dir=profile/nested',
+    '/api/file/profile/nested/private.txt',
+    '/api/document/profile/nested/private.txt',
+  ]) {
+    const response = await get(route);
+    assert(response.status >= 400);
+    assert(!(await response.text()).includes('private fixture'));
+  }
+});
+test('Linux mount metadata includes same-device submounts and decodes escaped path components', async () => {
+  const { mountPoints } = await import('../src/main/share-boundary.ts');
+  const mounts = mountPoints(String.raw`1 0 8:1 / / rw - ext4 /dev/test rw
+2 1 8:1 /example /shared/two\040words rw - ext4 /dev/test rw`);
+  assert.deepEqual([...mounts], ['/', '/shared/two words']);
+  assert.throws(() => mountPoints(''), /mount boundaries/);
+});

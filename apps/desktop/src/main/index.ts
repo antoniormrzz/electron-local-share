@@ -244,7 +244,18 @@ app
             app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources'),
             process.platform === 'win32' ? 'givetron-edit.exe' : 'givetron-edit',
           ),
-          { profile: userData },
+          {
+            profile: userData,
+            privateDirectories: [
+              userData,
+              remote,
+              app.isPackaged
+                ? process.platform === 'darwin'
+                  ? path.resolve(process.resourcesPath, '../..')
+                  : path.dirname(process.execPath)
+                : app.getAppPath(),
+            ],
+          },
         );
         boundAdapter = chosen;
         delete state.networkMessage;

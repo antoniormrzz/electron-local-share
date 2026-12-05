@@ -262,3 +262,52 @@ test('new folders require permission and create one portable child without repla
   assert.equal((await f.list('First'))[0].kind, 'folder');
   assert.equal((await create('album', 'sample.txt')).status, 409);
 });
+
+test('restricted entries expose no content, media or player lease; name-only operations preserve the sibling', async (t) => {
+  const f = await fixture(t);
+  const { link, stat } = await import('node:fs/promises');
+  const outside = path.join(f.work, 'sentinel');
+  const mode = (await stat(outside)).mode;
+  const names = ['shared.mp4', 'shared.srt', 'shared.md', 'shared.png', 'shared.mp3'];
+  for (const name of names) await link(outside, path.join(f.root, 'album', name));
+  const entries = (await f.list()).filter((e) => names.includes(e.name));
+  assert.equal(entries.length, names.length);
+  for (const e of entries) {
+    assert.equal(e.kind, 'restricted');
+    assert.equal(e.size, 'Restricted file');
+    for (const key of ['preview', 'audioType', 'media', 'mediaId', 'musicId'])
+      assert.equal(e[key], undefined);
+    for (const [route, method] of [
+      ['file/', 'GET'],
+      ['file/', 'HEAD'],
+      ['document/', 'GET'],
+      ['thumbnail/', 'GET'],
+    ]) {
+      const response = await fetch(
+        f.server.url + '/api/' + route + e.url + '?version=' + e.version,
+        { method, headers: { cookie: f.cookie, range: 'bytes=0-1' } },
+      );
+      assert.equal(response.status, 404);
+      assert(!(await response.text()).includes('keep'));
+    }
+    const download = await fetch(f.server.url + '/api/file/' + e.url + '?download=1', {
+      headers: { cookie: f.cookie },
+    });
+    assert.equal(download.status, 404);
+  }
+  const video = entries.find((e) => e.name === 'shared.mp4');
+  const playback = new URL('/playback', f.server.url);
+  playback.protocol = 'ws:';
+  playback.search = new URLSearchParams({ file: video.relative, version: video.version });
+  const ws = new WebSocket(playback, { origin: f.server.url, headers: { cookie: f.cookie } });
+  const [code] = await once(ws, 'close');
+  assert.equal(code, 1008);
+  assert.equal((await f.edit('delete', video)).status, 403);
+  f.server.setPolicy({ ...defaultPolicy, rename: true, delete: true });
+  assert.equal((await f.edit('rename', video, { name: 'renamed.mp4' })).status, 204);
+  const moved = (await f.list()).find((e) => e.name === 'renamed.mp4');
+  assert.equal(moved.kind, 'restricted');
+  assert.equal((await f.edit('delete', moved)).status, 204);
+  assert.equal(await readFile(outside, 'utf8'), 'keep');
+  assert.equal((await stat(outside)).mode, mode);
+});

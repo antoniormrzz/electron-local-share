@@ -112,13 +112,12 @@ test('revoked, stale and redirected document writes leave originals intact', asy
     await symlink(outside, path.join(folder, 'Notes/link.txt'));
     assert.equal((await call('document/Notes/link.txt')).status, 404);
     await link(outside, path.join(folder, 'Notes/hard.txt'));
-    const doc = await (await call('document/Notes/hard.txt')).json();
-    assert.equal(doc.editable, false);
+    assert.equal((await call('document/Notes/hard.txt')).status, 404);
     assert.equal(
       (
         await call('document-lease', {
           relative: 'Notes/hard.txt',
-          version: doc.version,
+          version: 'unavailable',
           tab: id(),
         })
       ).status,

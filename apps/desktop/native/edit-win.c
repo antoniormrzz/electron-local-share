@@ -74,6 +74,10 @@ int wmain(int argc, wchar_t **argv) {
         info.dwVolumeSerialNumber != _wcstoui64(argv[2], NULL, 10) ||
         index_of(&info) != _wcstoui64(argv[3], NULL, 10)) return 2;
     HANDLE root = parent;
+    int inspect_dir = argc == 7 && !wcscmp(argv[6], L"inspect-directory");
+    int inspect_file = argc == 7 && !wcscmp(argv[6], L"inspect-file");
+    if (inspect_dir && !*argv[4])
+        return index_of(&info) == _wcstoui64(argv[5], NULL, 10) ? 0 : 2;
     wchar_t *leaf = argv[4], *slash;
     while ((slash = wcschr(leaf, L'/'))) {
         *slash = 0;
@@ -84,6 +88,15 @@ int wmain(int argc, wchar_t **argv) {
         leaf = slash + 1;
     }
     if (!part_ok(leaf)) return 2;
+    if (inspect_dir || inspect_file) {
+        HANDLE leaf_handle = open_child(parent, leaf, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &info);
+        if (leaf_handle == INVALID_HANDLE_VALUE || info.dwVolumeSerialNumber != _wcstoui64(argv[2], NULL, 10) ||
+            index_of(&info) != _wcstoui64(argv[5], NULL, 10) || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+            return 2;
+        if (inspect_dir) return (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? 0 : 2;
+        return !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && GetFileType(leaf_handle) == FILE_TYPE_DISK &&
+               info.nNumberOfLinks == 1 ? 0 : 2;
+    }
     if (argc == 7 && !wcscmp(argv[6], L"stage")) {
         if (parent != root || wcsncmp(leaf, L".givetron-upload-", 17)) return 2;
         UNICODE_STRING part;

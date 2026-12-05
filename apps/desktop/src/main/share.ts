@@ -2,7 +2,8 @@ import { installDocumentSave } from './document-save.ts';
 import { DocumentLeases } from './document-leases.ts';
 import { Pairings, newInvite, sessionCookie } from './pairings.ts';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { promisify } from 'node:util';
+import { execFile, spawnSync } from 'node:child_process';
 import { installUploads, type UploadOptions } from './uploads.ts';
 import { UploadStages } from './upload-stage.ts';
 import {
@@ -15,12 +16,13 @@ import {
 import { watchShare } from './share-watcher.ts';
 import { constants, lstatSync } from 'node:fs';
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises';
-import type { BigIntStats, Stats } from 'node:fs';
+import type { BigIntStats } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { defaultPolicy } from '@givetron/protocol';
 import type { ViewerPolicy } from '@givetron/protocol';
+import { currentMounts, mountId, privateDirectories, rootMountId } from './share-boundary.ts';
 import { lanAddress } from './network.ts';
 export { lanAddress } from './network.ts';
 import path from 'node:path';
@@ -42,14 +44,11 @@ function safeName(name: string) {
     name !== '.' &&
     name !== '..' &&
     !/[\/\0]/.test(name) &&
-    (process.platform !== 'win32' ||
-      (!/[\\:<>|"?*\x00-\x1f]/.test(name) &&
-        !/[. ]$/.test(name) &&
-        !/^(con|prn|aux|nul|(?:com|lpt)[0-9])(?:\.|$)/i.test(name)))
+    (process.platform !== 'win32' || portableName(name))
   );
 }
 
-function sameFile(a: Stats | BigIntStats, b: Stats | BigIntStats) {
+function sameFile(a: BigIntStats, b: BigIntStats) {
   return a.dev === b.dev && a.ino === b.ino;
 }
 
@@ -99,15 +98,30 @@ export async function startShare(
     'apps/desktop/resources',
     process.platform === 'win32' ? 'givetron-edit.exe' : 'givetron-edit',
   ),
-  uploadOptions: UploadOptions = {},
+  uploadOptions: UploadOptions & { privateDirectories?: string[] } = {},
 ) {
-  const selected = await lstat(folder);
+  const selected = await lstat(folder, { bigint: true });
   if (!selected.isDirectory()) throw new Error('Choose an available folder in Settings.');
   const root = await realpath(folder);
-  const original = await stat(root);
-  if (!original.isDirectory() || !sameFile(original, selected))
-    throw new Error('Choose an available folder in Settings.');
   const rootId = await stat(root, { bigint: true });
+  if (!rootId.isDirectory() || rootId.ino === 0n || !sameFile(rootId, selected))
+    throw new Error('Choose an available folder in Settings.');
+  const privateDir = await privateDirectories(root, uploadOptions.privateDirectories ?? []);
+  const rootMount = await rootMountId(root, rootId);
+  const readableFile = (info: BigIntStats) =>
+    info.isFile() && info.nlink === 1n && info.ino !== 0n && info.dev === rootId.dev;
+  const runHelper = promisify(execFile);
+  async function inspectWindows(
+    relative: string,
+    info: BigIntStats,
+    operation: 'inspect-directory' | 'inspect-file',
+  ) {
+    await runHelper(
+      editHelper,
+      [root, String(rootId.dev), String(rootId.ino), relative, String(info.ino), operation],
+      { windowsHide: true, timeout: 3000 },
+    );
+  }
   const versionKey = randomBytes(32);
   // Unlike request versions, viewer history must survive a sharing restart.
   function mediaIdentity(relative: string, info: BigIntStats) {
@@ -142,8 +156,8 @@ export async function startShare(
   }
   await readdir(root);
   async function checkRoot() {
-    const current = await lstat(root);
-    if (!current.isDirectory() || !sameFile(original, current) || (await realpath(root)) !== root)
+    const current = await lstat(root, { bigint: true });
+    if (!current.isDirectory() || !sameFile(rootId, current) || (await realpath(root)) !== root)
       throw new Error('Folder changed');
   }
   function visible(name: string) {
@@ -158,15 +172,24 @@ export async function startShare(
     await checkRoot();
     if (typeof relative !== 'string') throw new Error('Invalid folder');
     let current = root;
-    let info = original;
+    const mounts = await currentMounts();
+    let info = rootId;
     for (const part of relative === '' ? [] : relative.split('/')) {
       if (!visible(part)) throw new Error('Unavailable folder');
       current = path.join(current, part);
-      info = await lstat(current);
-      if (!info.isDirectory() || info.dev !== original.dev || (await realpath(current)) !== current)
+      info = await lstat(current, { bigint: true });
+      if (
+        !info.isDirectory() ||
+        info.ino === 0n ||
+        info.dev !== rootId.dev ||
+        mounts?.has(current) ||
+        privateDir(current, info) ||
+        (await realpath(current)) !== current
+      )
         throw new Error('Unavailable folder');
     }
-    return { path: current, info };
+    if (process.platform === 'win32') await inspectWindows(relative, info, 'inspect-directory');
+    return { path: current, info, mounts };
   }
   const holds = new Map<string, number>();
   let lockNotice: NodeJS.Timeout | undefined;
@@ -249,23 +272,46 @@ export async function startShare(
   });
   app.get('/api/status', (_req, res) => res.status(204).end());
   app.get('/api/filelist', async (req, res) => {
+    let directoryHandle: FileHandle | undefined;
     try {
       const relative = req.query.dir ?? '';
       const parent = await directory(relative);
       const folderInfo = await lstat(parent.path, { bigint: true });
-      const entries = await readdir(parent.path, { withFileTypes: true });
+      let listingPath = parent.path;
+      if (rootMount !== undefined) {
+        directoryHandle = await open(
+          parent.path,
+          constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+        );
+        if (
+          !sameFile(parent.info, await directoryHandle.stat({ bigint: true })) ||
+          (await mountId(directoryHandle.fd)) !== rootMount
+        )
+          throw new Error('Folder changed');
+        listingPath = '/proc/self/fd/' + directoryHandle.fd;
+      }
+      const entries = await readdir(listingPath, { withFileTypes: true });
       const files: (SharedFile & { mtime: number })[] = [];
       for (const entry of entries) {
         if (!visible(entry.name)) continue;
-        const info = await lstat(path.join(parent.path, entry.name), { bigint: true }).catch(
+        const info = await lstat(path.join(listingPath, entry.name), { bigint: true }).catch(
           () => null,
         );
-        if (info && (info.isFile() || info.isDirectory() || info.isSymbolicLink())) {
+        if (
+          !info ||
+          info.dev !== rootId.dev ||
+          parent.mounts?.has(path.join(parent.path, entry.name)) ||
+          privateDir(path.join(parent.path, entry.name), info)
+        )
+          continue;
+        if (info.isFile() || info.isDirectory() || info.isSymbolicLink()) {
           const kind = info.isDirectory()
             ? 'folder'
             : info.isSymbolicLink() || /\.(lnk|alias)$/i.test(entry.name)
               ? 'link'
-              : 'file';
+              : readableFile(info)
+                ? 'file'
+                : 'restricted';
           const mime = kind === 'file' ? inlineType(entry.name) : undefined;
           const audioType =
             kind === 'file' ? musicTypes[path.extname(entry.name).toLowerCase()] : undefined;
@@ -280,13 +326,7 @@ export async function startShare(
               ? {
                   audioType,
                   musicId: createHmac('sha256', versionKey)
-                    .update(
-                      JSON.stringify([
-                        fileId(info),
-                        String(info.birthtimeNs),
-                        info.nlink > 1 ? itemPath : '',
-                      ]),
-                    )
+                    .update(JSON.stringify([fileId(info), String(info.birthtimeNs), '']))
                     .digest('base64url'),
                 }
               : {}),
@@ -308,15 +348,24 @@ export async function startShare(
                 ? 'Folder'
                 : kind === 'link'
                   ? 'Shortcut'
-                  : readableSize(Number(info.size)),
+                  : kind === 'restricted'
+                    ? 'Restricted file'
+                    : readableSize(Number(info.size)),
             url: itemPath.split('/').map(encodeURIComponent).join('/'),
             mtime: Number(info.mtimeMs),
           });
         }
       }
       if (!sameFile(parent.info, (await directory(relative)).info)) throw new Error();
-      if (Number(folderInfo.ino) !== parent.info.ino || typeof relative !== 'string')
-        throw new Error();
+      if (!sameFile(folderInfo, parent.info) || typeof relative !== 'string') throw new Error();
+      if (
+        stopped ||
+        !pairings.accepts(req.headers.cookie) ||
+        (relative && !relative.split('/').every(visible))
+      ) {
+        res.sendStatus(403);
+        return;
+      }
       res.set('X-Givetron-Folder', folderKey(relative, folderInfo));
       files.sort((a, b) => {
         if (a.kind === 'folder' && b.kind === 'folder') return a.name.localeCompare(b.name);
@@ -344,6 +393,8 @@ export async function startShare(
       );
     } catch {
       res.status(503).json({ error: 'Shared folder is unavailable.' });
+    } finally {
+      await directoryHandle?.close();
     }
   });
   let stopped = false;
@@ -363,12 +414,7 @@ export async function startShare(
   async function destination(dir: string, expected?: string) {
     const parent = await directory(dir);
     const info = await lstat(parent.path, { bigint: true });
-    if (
-      !info.isDirectory() ||
-      Number(info.dev) !== parent.info.dev ||
-      Number(info.ino) !== parent.info.ino
-    )
-      throw new Error();
+    if (!info.isDirectory() || !sameFile(info, parent.info)) throw new Error();
     if (expected !== undefined && expected !== folderKey(dir, info))
       throw new Error('The destination folder changed.');
     return info.ino.toString();
@@ -382,10 +428,12 @@ export async function startShare(
     if (
       !info.isFile() ||
       info.nlink !== 1n ||
+      parent.mounts?.has(path.join(parent.path, parts.at(-1)!)) ||
       info.dev !== rootId.dev ||
       version('document:' + relative, info) !== expected
     )
       throw new Error();
+    if (process.platform === 'win32') await inspectWindows(relative, info, 'inspect-file');
     return info;
   }
   const docOwner = (req: Request) => sessionCookie(req.headers.cookie) ?? '';
@@ -535,6 +583,7 @@ export async function startShare(
         try {
           const parent = await directory(parts.slice(0, -1).join('/'));
           const info = await lstat(path.join(parent.path, parts.at(-1)!), { bigint: true });
+          if (parent.mounts?.has(path.join(parent.path, parts.at(-1)!))) throw new Error();
           if ((!info.isFile() && !info.isSymbolicLink()) || expected !== version(relative, info))
             throw new Error();
           if (
@@ -616,10 +665,12 @@ export async function startShare(
       const parent = await directory(parentPath);
       const full = path.join(parent.path, name);
       const before = await lstat(full, { bigint: true });
-      if (!before.isFile()) {
+      if (!readableFile(before) || parent.mounts?.has(full) || /\.(lnk|alias)$/i.test(name)) {
         res.sendStatus(404);
         return;
       }
+      if (process.platform === 'win32')
+        await inspectWindows(parts.join('/'), before, 'inspect-file');
       handle = await open(
         full,
         constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
@@ -635,13 +686,20 @@ export async function startShare(
       }
       if (!sameFile(parent.info, (await directory(parentPath)).info) || !visible(name))
         throw new Error();
+      const latest = await lstat(full, { bigint: true });
       if (
-        !info.isFile() ||
+        !readableFile(info) ||
+        !readableFile(latest) ||
+        (rootMount !== undefined && (await mountId(handle.fd)) !== rootMount) ||
         !sameFile(info, before) ||
         (await realpath(full)) !== full ||
-        !sameFile(info, await lstat(full, { bigint: true }))
+        !sameFile(info, latest)
       ) {
         res.sendStatus(404);
+        return;
+      }
+      if (stopped || !pairings.accepts(req.headers.cookie) || !parts.every(visible)) {
+        res.sendStatus(403);
         return;
       }
       if (purpose === 'document') {
@@ -765,9 +823,16 @@ export async function startShare(
       const parent = await directory(parts.join('/'));
       // Validate the listed entry and install the lock in one event-loop turn,
       // serialized with the final check and native edit in the mutation handler.
+      if (process.platform === 'win32')
+        await inspectWindows(
+          relative,
+          await lstat(path.join(parent.path, name), { bigint: true }),
+          'inspect-file',
+        );
       const info = lstatSync(path.join(parent.path, name), { bigint: true });
       if (
-        !info.isFile() ||
+        !readableFile(info) ||
+        parent.mounts?.has(path.join(parent.path, name)) ||
         ![...parts, name].every(visible) ||
         version(relative, info) !== url.searchParams.get('version') ||
         stopped ||
@@ -816,7 +881,7 @@ export async function startShare(
   const address = server.address();
   if (!address || typeof address === 'string')
     throw new Error('Could not determine the sharing address.');
-  const closeWatch = watchShare(root, original.dev, changed);
+  const closeWatch = watchShare(root, Number(rootId.dev), changed);
   const heartbeat = setInterval(() => {
     for (const [ws, viewer] of viewers) {
       if (!viewer.alive || !pairings.accepts(viewer.cookie)) {

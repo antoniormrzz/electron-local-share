@@ -1,5 +1,5 @@
 export interface SharedFile {
-  kind: 'file' | 'folder' | 'link';
+  kind: 'file' | 'folder' | 'link' | 'restricted';
   preview?: 'image' | 'video';
   relative: string;
   version: string;
