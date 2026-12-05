@@ -131,6 +131,6 @@ pnpm dev
 
 `apps/desktop` owns the Electron window, settings, tray, and HTTP file server. `apps/remote` is the browser client bundled into the desktop package. Shared contracts and filename filtering live in `libs/protocol`. The static product site lives in `website/`.
 
-Run `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` from the root. See the distribution guide for checks against the actual installers.
+Run `pnpm audit`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm smoke` from the root. The smoke check uses headless Chrome and disposable files. See the distribution guide for checks against the actual installers.
 
 Givetron is free software by Antonio Ramirez, distributed under the [MIT License](LICENSE).

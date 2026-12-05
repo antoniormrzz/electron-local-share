@@ -15,16 +15,19 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
       - name: Verify release tag
-        if: github.event_name == 'push'
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-        run: node apps/desktop/scripts/verify-release-tag.mjs "$RELEASE_TAG"
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            RELEASE_TAG="v$(node -p 'require("./package.json").version')"
+          fi
+          node apps/desktop/scripts/verify-release-tag.mjs "$RELEASE_TAG"
 
   build:
     needs: metadata
@@ -39,7 +42,7 @@ jobs:
             artifact: givetron-macos-arm64
           - runner: macos-15-intel
             artifact: givetron-macos-x64
-          - runner: windows-latest
+          - runner: windows-2025
             artifact: givetron-windows-x64
           - runner: ubuntu-24.04
             artifact: givetron-linux-x64
@@ -47,31 +50,27 @@ jobs:
             artifact: givetron-linux-arm64
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
-      - name: Install pnpm
-        if: runner.os != 'Windows'
-        uses: pnpm/action-setup@v6
-        with:
-          version: 12.26.0
-          cache: true
-      - name: Install native pnpm and Node.js on Windows
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up the Windows SDK and compiler environment
         if: runner.os == 'Windows'
-        uses: pnpm/setup@v3
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+        with:
+          arch: x64
+      - name: Install pinned Node.js and pnpm
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
         with:
           version: 12.26.0
           node-version-file: .nvmrc
           cache: true
           install: false
-      - name: Set up Node.js
-        if: runner.os != 'Windows'
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
       - name: Install Linux packaging tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --yes fakeroot rpm cpio xvfb xauth libgtk-3-0t64 libgbm1 libasound2t64 libnss3
+        run: sudo apt-get update && sudo apt-get install --yes fakeroot rpm rpm2cpio cpio xvfb xauth libgtk-3-0t64 libgbm1 libasound2t64 libnss3
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Audit dependencies
+        if: matrix.artifact == 'givetron-linux-x64'
+        run: pnpm audit
       - name: Check formatting
         run: pnpm format:check
       - name: Lint
@@ -102,50 +101,62 @@ jobs:
         if: runner.os == 'Linux'
         run: bash scripts/verify-linux.sh
       - name: Upload release artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ matrix.artifact }}
           path: apps/desktop/out/make/**/*
           if-no-files-found: error
           retention-days: 14
 
-  release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+  verify-assets:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      contents: write
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          fetch-tags: true
+          node-version-file: .nvmrc
       - name: Download release artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: givetron-*
           path: release-artifacts
       - name: Stage unique release assets and create checksums
         shell: bash
         run: |
-          mkdir release-assets
-          find release-artifacts -type f -print0 | while IFS= read -r -d '' asset; do
-            name="${asset##*/}"
-            if [[ "$name" == SHA256SUMS || -e "release-assets/$name" ]]; then
-              printf 'Duplicate or reserved release asset name: %s\n' "$name" >&2
-              exit 1
-            fi
-            mv -- "$asset" "release-assets/$name"
-          done
-          cd release-assets
-          shopt -s nullglob
-          assets=(*)
-          if [[ ${#assets[@]} -ne 7 ]]; then
-            echo 'Expected exactly seven release assets.' >&2
-            exit 1
-          fi
-          sha256sum -- "${assets[@]}" > SHA256SUMS
+          node scripts/stage-release.mjs release-artifacts release-assets
+          node scripts/checksums.mjs release-assets
+          (cd release-assets && sha256sum --strict --check SHA256SUMS)
+      - name: Upload verified release bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verified-release-assets
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify-assets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Download verified release bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: verified-release-assets
+          path: release-assets
+      - name: Check package digests
+        run: cd release-assets && sha256sum --strict --check SHA256SUMS
       - name: Prepare release notes
         env:
           RELEASE_TAG: ${{ github.ref_name }}
@@ -158,6 +169,7 @@ jobs:
         shell: bash
         run: |
           tag_ref="refs/tags/$RELEASE_TAG"
+          test "$(git rev-parse "$tag_ref^{commit}")" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
           tag_type="$(git cat-file -t "$tag_ref")"
           publish=false
           if [[ "$tag_type" == tag ]]; then

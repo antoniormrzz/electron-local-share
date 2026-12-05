@@ -38,7 +38,9 @@ try {
   server = await start(0);
   const port = Number(new URL(server.url).port);
   browser = await chromium.launchPersistentContext(path.join(temp, 'profile'), {
-    channel: 'chrome',
+    ...(process.env.GIVETRON_CHROME_PATH
+      ? { executablePath: process.env.GIVETRON_CHROME_PATH }
+      : { channel: 'chrome' }),
     headless: true,
     viewport: { width: 390, height: 720 },
     downloadsPath: temp,

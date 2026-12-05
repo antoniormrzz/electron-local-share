@@ -1,0 +1,31 @@
+--- a/src/installer.js
++++ b/src/installer.js
+@@ -1,13 +1,11 @@
+ 'use strict'
+-
+-const { promisify } = require('util')
+ 
+ const _ = require('lodash')
+ const debug = require('debug')('electron-installer-common:installer')
+ const desktop = require('./desktop')
+ const error = require('./error')
+ const fs = require('fs-extra')
+-const glob = promisify(require('glob'))
++const { glob } = require('glob')
+ const path = require('path')
+ const template = require('./template')
+ const tmp = require('tmp-promise')
+--- a/src/readmetadata.js
++++ b/src/readmetadata.js
+@@ -1,10 +1,8 @@
+ 'use strict'
+-
+-const { promisify } = require('util')
+ 
+ const asar = require('@electron/asar')
+ const fs = require('fs-extra')
+-const glob = promisify(require('glob'))
++const { glob } = require('glob')
+ const path = require('path')
+ const { wrapError } = require('./error')
+ 

@@ -6,7 +6,7 @@ Use Node 24.22.3 and pnpm 12.26.0. From the repository root, run `pnpm install -
 
 The file-editing helper is built locally with Xcode Command Line Tools on macOS, clang-cl and the Windows SDK on Windows, or a C compiler and Linux UAPI headers on Linux. Linux editing requires openat2 and Landlock ABI 2 or later. When the kernel or filesystem cannot enforce the checks, the operation fails.
 
-For Linux package builds, install the usual Electron desktop runtime libraries plus `fakeroot`, `dpkg-dev`, and `rpm`. The package verification script also uses `cpio`, `rpm2cpio`, `xvfb`, and `xauth`. macOS DMG generation uses the Xcode command-line tools. The two pnpm patches adapt the DMG maker to image-size 2 and node-gyp to tar 8.
+For Linux package builds, install the usual Electron desktop runtime libraries plus `fakeroot`, `dpkg-dev`, and `rpm`. The package verification script also uses `cpio`, `rpm2cpio`, `xvfb`, and `xauth`. macOS DMG generation uses the Xcode command-line tools. The pnpm patches adapt the DMG maker to image-size 2, node-gyp to tar 8, and the Linux installer to the promise-based glob API. The installer also uses the same ASAR reader as Forge.
 
 ## Distribution targets
 
@@ -31,7 +31,7 @@ Visitors can browse subfolders. Dotfiles are hidden by default. Rename and delet
 
 Run the quality commands in the README. Run `node scripts/checksums.mjs` after local makes to write `apps/desktop/out/make/SHA256SUMS`. From that directory, `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` verifies the outputs. On macOS, `bash scripts/verify-dmg.sh <file.dmg>` checks the architecture and signature, mounts the image read-only, exercises the app and ejects it. Append `--headless` to verify the packaged viewer and edit helper without opening Electron. On Linux, `bash scripts/verify-linux.sh` checks the architecture recorded in each package and exercises the binaries extracted from both package formats. On Windows, extract the ZIP and pass its executable path to `node scripts/smoke.mjs`.
 
-The release workflow defines five native build jobs and seven artifacts. A manual workflow run produces test artifacts only. A version tag must match the root and desktop manifests and have a corresponding release note in `docs/releases/`. A tag run stages all seven uniquely named artifacts, generates SHA256SUMS, and prepares a draft. An annotated tag with the exact standalone line `Publish-Release: true` opts into publication. Run the tag checker locally with `node apps/desktop/scripts/verify-release-tag.mjs v2.4.0`.
+The release workflow defines five native build jobs and seven artifacts. Pull requests run the desktop suite on Linux x64, Windows x64 and macOS ARM64, plus the headless viewer on Linux. Set `GIVETRON_CHROME_PATH` to select a local Chrome executable. A manual release run produces test artifacts and a verified checksum bundle only. A version tag must match all four package manifests and the website download target and have a corresponding release note in `docs/releases/`. A tag run stages the exact seven versioned package filenames from their expected build jobs, generates SHA256SUMS, and prepares a draft. An annotated tag with the exact standalone line `Publish-Release: true` opts into publication. Run the tag checker locally with `node apps/desktop/scripts/verify-release-tag.mjs v2.5.0`.
 
 ## Website
 

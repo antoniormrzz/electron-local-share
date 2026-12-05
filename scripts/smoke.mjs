@@ -87,7 +87,9 @@ try {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, share);
   await owner.getByRole('button', { name: 'Choose folder' }).click();
+  await owner.getByRole('switch', { name: 'Allow text editing' }).check();
   await owner.getByRole('button', { name: 'Save connection settings' }).click();
+  assert(await owner.getByRole('switch', { name: 'Allow text editing' }).isChecked());
   await owner.getByRole('button', { name: 'Back', exact: true }).click();
   const occupied = createServer((socket) => socket.end());
   await new Promise((resolve, reject) =>
@@ -205,6 +207,7 @@ try {
   await owner.getByRole('button', { name: 'Start sharing' }).waitFor();
   await owner.getByRole('button', { name: 'Settings', exact: true }).click();
   assert.equal(await owner.getByLabel('Sharing port').inputValue(), String(port));
+  assert(await owner.getByRole('switch', { name: 'Allow text editing' }).isChecked());
   console.log(
     'PASS packaged application: migration, picker result, occupied-port retry, QR decode, locked settings, hidden-window sharing, Chromium search/download SHA-256, audio/video playback and seeking, connection status, Stop, restart, Quit and relaunch.',
   );

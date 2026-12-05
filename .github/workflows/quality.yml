@@ -15,19 +15,17 @@ concurrency:
 jobs:
   quality:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install pinned Node.js and pnpm
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
         with:
           version: 12.26.0
-          cache: true
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
           node-version-file: .nvmrc
+          cache: true
+          install: false
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Audit dependencies
@@ -38,7 +36,43 @@ jobs:
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
+      - name: Verify release metadata
+        run: node apps/desktop/scripts/verify-release-tag.mjs "v$(node -p 'require("./package.json").version')"
       - name: Test
         run: pnpm test
       - name: Build
         run: pnpm build
+      - name: Run the viewer and desktop renderer in headless Chrome
+        run: |
+          export GIVETRON_CHROME_PATH="$(command -v google-chrome)"
+          test -x "$GIVETRON_CHROME_PATH"
+          "$GIVETRON_CHROME_PATH" --version
+          pnpm smoke
+
+  native:
+    name: Native tests on ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up the Windows SDK and compiler environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+        with:
+          arch: x64
+      - name: Install pinned Node.js and pnpm
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
+        with:
+          version: 12.26.0
+          node-version-file: .nvmrc
+          cache: true
+          install: false
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Compile the native helper and test
+        run: pnpm test

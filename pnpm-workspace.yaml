@@ -13,6 +13,9 @@ overrides:
   '@electron/rebuild>node-gyp': 13.1.0
   'node-gyp>tar': 8.0.2
   'appdmg>image-size': 2.2.0
+  'electron-installer-common>@electron/asar': 4.3.4
+  'electron-installer-common>glob': 14.0.7
 patchedDependencies:
+  electron-installer-common@0.10.4: patches/electron-installer-common@0.10.4.patch
   appdmg@0.6.6: patches/appdmg@0.6.6.patch
   node-gyp@13.1.0: patches/node-gyp@13.1.0.patch

@@ -1,30 +1,15 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const desktopDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const rootDirectory = path.resolve(desktopDirectory, '../..');
+import { readFile } from 'node:fs/promises';
+const root = new URL('../../../', import.meta.url);
+const read = (file) => readFile(new URL(file, root), 'utf8');
+const { version } = JSON.parse(await read('package.json'));
+const expected = 'v' + version;
 const tag = process.argv[2] ?? process.env.GITHUB_REF_NAME;
-
-if (!tag?.startsWith('v')) {
-  throw new Error('Provide a release tag such as v2.1.0.');
-}
-
-const [rootPackage, desktopPackage] = await Promise.all(
-  [path.join(rootDirectory, 'package.json'), path.join(desktopDirectory, 'package.json')].map(
-    async (packagePath) => JSON.parse(await fs.readFile(packagePath, 'utf8')),
-  ),
-);
-
-const expectedTag = `v${rootPackage.version}`;
-if (desktopPackage.version !== rootPackage.version) {
-  throw new Error(
-    `Package versions do not match: root=${rootPackage.version}, desktop=${desktopPackage.version}.`,
-  );
-}
-
-if (tag !== expectedTag) {
-  throw new Error(`Release tag ${tag} does not match package version ${expectedTag}.`);
-}
-
-console.info(`Release tag ${tag} matches all package versions.`);
+if (tag !== expected || !/^v\d+\.\d+\.\d+$/.test(tag))
+  throw new Error(`Expected release tag ${expected}, received ${tag}.`);
+for (const dir of ['apps/desktop', 'apps/remote', 'libs/protocol'])
+  if (JSON.parse(await read(dir + '/package.json')).version !== version)
+    throw new Error(`Version mismatch in ${dir}.`);
+if (!(await read(`docs/releases/${tag}.md`)).trim()) throw new Error('Missing release notes.');
+if (!(await read('website/downloads.js')).includes(`const version = '${version}';`))
+  throw new Error('Website release version mismatch.');
+console.info(`Verified ${tag}, four package versions, website target and release notes.`);
