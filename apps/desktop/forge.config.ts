@@ -11,10 +11,20 @@ import { VitePlugin } from '@electron-forge/plugin-vite';
 const desktopDirectory = path.dirname(fileURLToPath(import.meta.url));
 const assetsDirectory = path.join(desktopDirectory, 'assets');
 const description = 'Share files over the local network.';
+const productDescription =
+  'Browse a shared folder from a paired browser. The host controls uploads, file changes and text editing.';
 const config: ForgeConfig = {
   packagerConfig: {
     appCategoryType: 'public.app-category.utilities',
     appBundleId: 'com.electron.givetronhome',
+    appCopyright: 'Copyright (c) 2020 Antonio Ramirez',
+    win32metadata: {
+      CompanyName: 'Antonio Ramirez',
+      FileDescription: 'Givetron local folder sharing',
+      InternalName: 'Givetron',
+      OriginalFilename: 'Givetron.exe',
+      ProductName: 'Givetron',
+    },
     asar: true,
     extraResource: [
       'resources/remote',
@@ -44,6 +54,9 @@ const config: ForgeConfig = {
           genericName: 'Local File Sharing',
           categories: ['Network', 'Utility'],
           description,
+          productDescription,
+          // The Linux Electron binary links these libraries even on a headless system.
+          depends: ['libasound2t64 | libasound2', 'libcups2t64 | libcups2', 'libudev1'],
           maintainer: 'Antonio Ramirez',
           homepage: 'https://givetron.netlify.app',
           icon: path.join(assetsDirectory, 'icon.png'),
@@ -60,6 +73,9 @@ const config: ForgeConfig = {
           genericName: 'Local File Sharing',
           categories: ['Network', 'Utility'],
           description,
+          productDescription,
+          // Both release architectures use 64-bit ELF. Resolve the actual library provider.
+          requires: ['libasound.so.2()(64bit)', 'libcups.so.2()(64bit)', 'libudev.so.1()(64bit)'],
           license: 'MIT',
           homepage: 'https://givetron.netlify.app',
           icon: path.join(assetsDirectory, 'icon.png'),

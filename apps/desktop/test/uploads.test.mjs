@@ -60,13 +60,16 @@ async function setup(t, options = {}) {
     assert.equal(r.status, 201);
     return (await r.json()).id;
   }
-  const send = (id, index, data, sender = headers) => {
-    const body = new FormData();
-    body.append('file', new Blob([data]), 'upload');
+  const send = async (id, index, data, sender = headers) => {
+    const form = new FormData();
+    form.append('file', new Blob([data]), 'upload');
+    // Send these tiny fixtures in one write so an early rejection can be read
+    // before fetch attempts another multipart write on a closed connection.
+    const multipart = new Response(form);
     return fetch(server.url + '/api/uploads/' + id + '/' + index, {
       method: 'POST',
-      headers: sender,
-      body,
+      headers: { ...sender, 'Content-Type': multipart.headers.get('content-type') },
+      body: await multipart.arrayBuffer(),
     });
   };
   return { server, stop, root, work, profile, pair, headers, manifest, batch, send };

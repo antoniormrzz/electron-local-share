@@ -145,6 +145,19 @@ try {
   visitor.setDefaultTimeout(10000);
   await visitor.getByRole('link', { name: filename, exact: false }).first().waitFor();
   if (screenshots) await visitor.screenshot({ path: path.join(screenshots, 'browser.png') });
+  // Exercise the native editing helper shipped inside the installer.
+  await visitor.getByRole('button', { name: 'New text file', exact: true }).click();
+  await visitor.getByLabel('Filename', { exact: true }).fill('Package check');
+  await visitor
+    .getByRole('textbox', { name: 'Document text' })
+    .fill('Made by the packaged helper.');
+  await visitor.getByRole('button', { name: 'Save', exact: true }).click();
+  await visitor.getByText('Saved', { exact: true }).waitFor();
+  assert.equal(
+    await readFile(path.join(share, 'Package check.txt'), 'utf8'),
+    'Made by the packaged helper.',
+  );
+  await visitor.getByRole('button', { name: 'Close document', exact: true }).click();
   await visitor.getByRole('searchbox').fill('no matching filenames');
   await visitor.getByText('No filenames match your search.').waitFor();
   await visitor.getByRole('searchbox').fill('SESSION');
@@ -209,7 +222,7 @@ try {
   assert.equal(await owner.getByLabel('Sharing port').inputValue(), String(port));
   assert(await owner.getByRole('switch', { name: 'Allow text editing' }).isChecked());
   console.log(
-    'PASS packaged application: migration, picker result, occupied-port retry, QR decode, locked settings, hidden-window sharing, Chromium search/download SHA-256, audio/video playback and seeking, connection status, Stop, restart, Quit and relaunch.',
+    'PASS packaged application: migration, picker result, occupied-port retry, QR decode, locked settings, hidden-window sharing, native document creation, Chromium search/download SHA-256, audio/video playback and seeking, connection status, Stop, restart, Quit and relaunch.',
   );
 } finally {
   try {

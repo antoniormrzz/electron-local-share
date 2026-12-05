@@ -26,6 +26,8 @@ jobs:
           node-version-file: .nvmrc
           cache: true
           install: false
+      - name: Install native helper build dependencies
+        run: sudo apt-get update && sudo apt-get install --yes build-essential linux-libc-dev
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Audit dependencies

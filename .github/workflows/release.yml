@@ -65,7 +65,10 @@ jobs:
           install: false
       - name: Install Linux packaging tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --yes fakeroot rpm rpm2cpio cpio xvfb xauth libgtk-3-0t64 libgbm1 libasound2t64 libnss3
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes build-essential linux-libc-dev dpkg-dev fakeroot rpm \
+            rpm2cpio cpio xvfb xauth libgtk-3-0t64 libgbm1 libnss3 libasound2t64 libcups2t64 libudev1
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Audit dependencies
@@ -87,19 +90,24 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $archive = Get-ChildItem apps/desktop/out/make -Recurse -Filter *.zip
-          if ($archive.Count -ne 1) { throw 'Expected exactly one ZIP.' }
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          $archive = Get-Item "apps/desktop/out/make/zip/win32/x64/Givetron-win32-x64-$version.zip" -ErrorAction Stop
           $destination = Join-Path $env:RUNNER_TEMP givetron-smoke
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $destination
           $executables = @(Get-ChildItem $destination -Recurse -File -Filter Givetron.exe)
           if ($executables.Count -ne 1) { throw 'Expected exactly one Givetron.exe in the ZIP.' }
-          node scripts/smoke.mjs $executables[0].FullName
+          $exe = $executables[0]
+          if ($exe.VersionInfo.ProductName -ne 'Givetron') { throw 'Unexpected Windows product name.' }
+          node scripts/smoke.mjs $exe.FullName
       - name: Verify macOS DMG and run the mounted app
         if: runner.os == 'macOS'
-        run: bash scripts/verify-dmg.sh apps/desktop/out/make/*.dmg
-      - name: Verify both Linux packages
+        run: |
+          version="$(node -p 'require("./apps/desktop/package.json").version')"
+          arch="$(node -p process.arch)"
+          bash scripts/verify-dmg.sh "apps/desktop/out/make/Givetron-$version-$arch.dmg"
+      - name: Verify both Linux packages and install with required dependencies only
         if: runner.os == 'Linux'
-        run: bash scripts/verify-linux.sh
+        run: bash scripts/verify-linux.sh --install
       - name: Upload release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
