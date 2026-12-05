@@ -72,8 +72,20 @@ function byteRange(header: string, size: number) {
     : null;
 }
 
+const musicTypes: Record<string, string> = {
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg',
+  '.opus': 'audio/ogg; codecs=opus',
+  '.flac': 'audio/flac',
+  '.weba': 'audio/webm',
+};
+
 function inlineType(name: string) {
-  const mime = lookup(name);
+  const mime = musicTypes[path.extname(name).toLowerCase()] ?? lookup(name);
   if (!mime) return undefined;
   if (mime.startsWith('audio/') || mime.startsWith('video/')) return mime;
   if (
@@ -238,6 +250,8 @@ export async function startShare(
               ? 'link'
               : 'file';
           const mime = kind === 'file' ? inlineType(entry.name) : undefined;
+          const audioType =
+            kind === 'file' ? musicTypes[path.extname(entry.name).toLowerCase()] : undefined;
           const itemPath = relative ? relative + '/' + entry.name : entry.name;
           files.push({
             ...(mime?.startsWith('video/')
@@ -245,6 +259,20 @@ export async function startShare(
               : mime?.startsWith('audio/')
                 ? { media: 'audio' as const }
                 : {}),
+            ...(audioType
+              ? {
+                  audioType,
+                  musicId: createHmac('sha256', versionKey)
+                    .update(
+                      JSON.stringify([
+                        fileId(info),
+                        String(info.birthtimeNs),
+                        info.nlink > 1 ? itemPath : '',
+                      ]),
+                    )
+                    .digest('base64url'),
+                }
+              : {}),
             kind,
             relative: itemPath,
             version: version(itemPath, info),
@@ -276,6 +304,8 @@ export async function startShare(
             size: file.size,
             url: file.url,
             media: file.media,
+            audioType: file.audioType,
+            musicId: file.musicId,
             kind: file.kind,
             relative: file.relative,
             preview: file.preview,
@@ -395,6 +425,10 @@ export async function startShare(
       );
       const info = await handle.stat({ bigint: true });
       const size = Number(info.size);
+      if (req.query.version !== undefined && req.query.version !== version(parts.join('/'), info)) {
+        res.status(409).end();
+        return;
+      }
       if (!sameFile(parent.info, (await directory(parentPath)).info) || !visible(name))
         throw new Error();
       if (

@@ -1,20 +1,39 @@
+import { useListing } from './use-listing';
+import MusicPlayer from './MusicPlayer';
+import { isMusic, type Song } from './music-queue';
 import Icon from './Icon';
 import Player from './Player';
 import EntryActions from './EntryActions';
 import Thumbnail from './Thumbnail';
 import { useConnection } from './use-connection';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { searchFiles } from '@givetron/protocol';
 import type { SharedFile, ViewerPolicy } from '@givetron/protocol';
 import './styles.css';
 
 export default function Browser() {
   const connection = useConnection();
+  const readDir = () => new URLSearchParams(location.search).get('dir') ?? '';
+  const [dir, setDir] = useState(readDir);
+  useEffect(() => {
+    const sync = () => setDir(readDir());
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+  function navigate(e: React.MouseEvent<HTMLAnchorElement>, next: string) {
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (dir !== next) {
+      history.pushState(null, '', directoryUrl(next));
+      setDir(next);
+      window.scrollTo(0, 0);
+    }
+  }
   return (
     <main>
       <header>
         <div className="bar">
-          <a href="/files" className="brand">
+          <a href="/files" className="brand" onClick={(e) => navigate(e, '')}>
             <img src="/icon.svg" alt="" />
             Givetron
           </a>
@@ -23,21 +42,22 @@ export default function Browser() {
           </span>
         </div>
       </header>
-      <section className="surface">
-        {connection.status === 'Connected' ? (
-          <FileViewer
-            key={String(connection.policy.hideDotfiles)}
-            revision={connection.revision}
-            policy={connection.policy}
-          />
-        ) : (
+      {connection.status === 'Connected' ? (
+        <Workspace
+          dir={dir}
+          navigate={navigate}
+          revision={connection.revision}
+          policy={connection.policy}
+        />
+      ) : (
+        <section className="surface">
           <p>
             {connection.status === 'Pair again'
               ? 'Scan the current QR code to pair again.'
               : 'Waiting for the desktop…'}
           </p>
-        )}
-      </section>
+        </section>
+      )}
       <footer>
         <a
           href="https://givetron.netlify.app/"
@@ -52,58 +72,70 @@ export default function Browser() {
   );
 }
 
-function FileViewer({ revision, policy }: { revision: number; policy: ViewerPolicy }) {
-  const dir = new URLSearchParams(location.search).get('dir') ?? '';
-  const directoryUrl = (value: string) =>
-    '/files' + (value ? '?dir=' + encodeURIComponent(value) : '');
-  const [files, setFiles] = useState<SharedFile[]>([]);
-  const [query, setQuery] = useState('');
-  const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [attempt, setAttempt] = useState(0);
-  const [playing, setPlaying] = useState<SharedFile | null>(null);
-  const reload = useRef<() => void>(() => {});
-  useEffect(() => {
-    const controller = new AbortController();
-    let reading = false;
-    let dirty = false;
-    // Coalesce events during a slow listing and fetch once more afterwards.
-    async function load() {
-      dirty = true;
-      if (reading) return;
-      reading = true;
-      while (dirty && !controller.signal.aborted) {
-        dirty = false;
-        try {
-          const response = await fetch('/api/filelist?dir=' + encodeURIComponent(dir), {
-            signal: controller.signal,
-          });
-          if (!response.ok) throw new Error();
-          const entries: SharedFile[] = await response.json();
-          if (!controller.signal.aborted) {
-            setFiles(entries);
-            setPhase('ready');
-          }
-        } catch {
-          if (!controller.signal.aborted) setPhase('error');
+const directoryUrl = (dir: string) => '/files' + (dir ? '?dir=' + encodeURIComponent(dir) : '');
+type ViewProps = {
+  dir: string;
+  revision: number;
+  policy: ViewerPolicy;
+  navigate: (e: React.MouseEvent<HTMLAnchorElement>, dir: string) => void;
+};
+type Selection = { number: number; song: Song; tracks: Song[]; dir: string };
+const probe = document.createElement('audio');
+const playable = (file: SharedFile): file is Song =>
+  isMusic(file) && !!probe.canPlayType(file.audioType);
+function Workspace(props: ViewProps) {
+  const [music, setMusic] = useState<Selection | null>(null);
+  const hidden =
+    props.policy.hideDotfiles && music?.dir.split('/').some((name) => name.startsWith('.'));
+  if (hidden && music) setMusic(null);
+  return (
+    <section className={'surface' + (music && !hidden ? ' with-music' : '')}>
+      <FileViewer
+        key={props.dir + ':' + props.policy.hideDotfiles}
+        {...props}
+        selectSong={(song, all) =>
+          setMusic((prev) => ({
+            song,
+            tracks: all.filter(playable),
+            dir: props.dir,
+            number: (prev?.number ?? 0) + 1,
+          }))
         }
-      }
-      reading = false;
-    }
-    reload.current = load;
-    return () => controller.abort();
-  }, [dir]);
-  useEffect(() => {
-    reload.current();
-  }, [dir, revision, attempt]);
+        stopMusic={() => setMusic(null)}
+      />
+      {music && !hidden && (
+        <MusicPlayer
+          key={music.number}
+          start={music.song}
+          initial={music.tracks}
+          dir={music.dir}
+          revision={props.revision}
+          playable={playable}
+          close={() => setMusic(null)}
+        />
+      )}
+    </section>
+  );
+}
+function FileViewer({
+  dir,
+  revision,
+  policy,
+  navigate,
+  selectSong,
+  stopMusic,
+}: ViewProps & {
+  selectSong: (file: Song, all: SharedFile[]) => void;
+  stopMusic: () => void;
+}) {
+  const [video, setVideo] = useState<SharedFile | null>(null);
+  const { files, phase, retry } = useListing(dir, revision);
+  const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
   useEffect(() => {
     const timer = setTimeout(() => setApplied(query), 250);
     return () => clearTimeout(timer);
   }, [query]);
-  function refresh() {
-    setPhase('loading');
-    setAttempt((n) => n + 1);
-  }
   const filtered = searchFiles(files, applied);
   return (
     <>
@@ -119,11 +151,19 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
       </div>
       {dir && (
         <nav className="crumbs" aria-label="Folder path">
-          <a href="/files">Shared folder</a>
+          <a href="/files" onClick={(e) => navigate(e, '')}>
+            Shared folder
+          </a>
           {dir.split('/').map((part, i, parts) => (
             <span key={i}>
               {' '}
-              / <a href={directoryUrl(parts.slice(0, i + 1).join('/'))}>{part}</a>
+              /{' '}
+              <a
+                href={directoryUrl(parts.slice(0, i + 1).join('/'))}
+                onClick={(e) => navigate(e, parts.slice(0, i + 1).join('/'))}
+              >
+                {part}
+              </a>
             </span>
           ))}
         </nav>
@@ -141,13 +181,13 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
-      {playing && <Player key={playing.version} file={playing} close={() => setPlaying(null)} />}
+      {video && <Player key={video.version} file={video} close={() => setVideo(null)} />}
       {phase === 'loading' ? (
         <p role="status">Loading files…</p>
       ) : phase === 'error' ? (
         <section role="alert">
           <p>The shared folder could not be loaded.</p>
-          <button onClick={refresh}>Try again</button>
+          <button onClick={retry}>Try again</button>
         </section>
       ) : filtered.length === 0 ? (
         <p role="status">
@@ -170,9 +210,22 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
                     file.kind === 'folder' ? directoryUrl(file.relative) : '/api/file/' + file.url
                   }
                   onClick={(e) => {
-                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && file.media) {
+                    if (file.kind === 'folder') return navigate(e, file.relative);
+                    if (
+                      !e.metaKey &&
+                      !e.ctrlKey &&
+                      !e.shiftKey &&
+                      !e.altKey &&
+                      (file.media === 'video' || playable(file))
+                    ) {
                       e.preventDefault();
-                      setPlaying(file);
+                      if (playable(file)) {
+                        setVideo(null);
+                        selectSong(file, files);
+                      } else {
+                        stopMusic();
+                        setVideo(file);
+                      }
                     }
                   }}
                 >

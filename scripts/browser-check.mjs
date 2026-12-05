@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile, rm, copyFile, readdir, rename, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { checkMusic } from './check-music.mjs';
 import { checkSettings } from './check-settings.mjs';
 import { chromium } from 'playwright-core';
 import { testDirectory } from './test-workspace.mjs';
@@ -159,6 +160,7 @@ try {
   await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('link', { name: 'Changed.txt 18 B' }).waitFor({ state: 'hidden' });
   assert.deepEqual(await readdir(folder), ['Listening room', 'New arrival.txt']);
+  await checkMusic(page, folder, server);
   if (!resources) await checkSettings(browser);
   console.log('Headless browser check passed.');
 } finally {

@@ -4,6 +4,8 @@ export interface SharedFile {
   relative: string;
   version: string;
   inUse?: boolean;
+  musicId?: string;
+  audioType?: string;
   media?: 'audio' | 'video';
   name: string;
   size: string;
