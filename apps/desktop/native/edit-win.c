@@ -73,13 +73,18 @@ static HANDLE publication_directory(HANDLE directory, const wchar_t *stage_name)
     InitializeObjectAttributes(&attrs, &name, OBJ_CASE_INSENSITIVE, directory, NULL);
     IO_STATUS_BLOCK io;
     HANDLE guard;
-    if (NtCreateFile(&guard, DELETE | SYNCHRONIZE, &attrs, &io, NULL,
+    NTSTATUS created = NtCreateFile(&guard, DELETE | SYNCHRONIZE, &attrs, &io, NULL,
             FILE_ATTRIBUTE_TEMPORARY, 0, FILE_CREATE, FILE_NON_DIRECTORY_FILE |
             FILE_DELETE_ON_CLOSE | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
-            NULL, 0) < 0) return INVALID_HANDLE_VALUE;
-    HANDLE pinned = ReOpenFile(directory, FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES,
+            NULL, 0);
+    if (created < 0) {
+        fprintf(stderr, "Destination guard: NTSTATUS %08lx\n", (unsigned long)created);
+        return INVALID_HANDLE_VALUE;
+    }
+    HANDLE pinned = ReOpenFile(directory, FILE_TRAVERSE | FILE_READ_ATTRIBUTES,
         FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT);
     if (pinned != INVALID_HANDLE_VALUE) CloseHandle(directory);
+    else fprintf(stderr, "Directory reopen: Win32 %lu\n", GetLastError());
     return pinned;
 }
 
@@ -229,5 +234,6 @@ int wmain(int argc, wchar_t **argv) {
         memcpy(rename, &flags, sizeof(flags));
     }
     NTSTATUS result = set_info(file, &status, rename, size, replacing ? 65 : 10);
+    if (result < 0) fprintf(stderr, "File rename: NTSTATUS %08lx\n", (unsigned long)result);
     return result >= 0 ? 0 : result == (NTSTATUS)0xC0000035L ? 4 : 2;
 }

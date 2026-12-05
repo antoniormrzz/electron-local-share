@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, readdir, rm, readFile, writeFile, rename, stat, lstat } from 'node:fs/promises';
 import { request } from 'node:http';
 import path from 'node:path';
@@ -92,6 +92,40 @@ test('upload limits use decimal GB and collision names remain portable', () => {
     assert.equal(names.length, 20);
   }
 });
+test('native helper publishes a staged file into a subfolder', async (t) => {
+  const work = await testDirectory('native-publish');
+  t.after(() => rm(work, { recursive: true, force: true }));
+  const dest = path.join(work, 'Album');
+  await mkdir(dest);
+  const stage = '.givetron-upload-12345678-1234-1234-1234-123456789012';
+  await writeFile(path.join(work, stage), 'demo');
+  const [root, parent, source] = await Promise.all(
+    [work, dest, path.join(work, stage)].map((dir) => stat(dir, { bigint: true })),
+  );
+  const helper = path.resolve(
+    'apps/desktop/resources',
+    process.platform === 'win32' ? 'givetron-edit.exe' : 'givetron-edit',
+  );
+  const result = spawnSync(
+    helper,
+    [
+      work,
+      String(root.dev),
+      String(root.ino),
+      'Album/demo.txt',
+      String(parent.ino),
+      'publish',
+      stage,
+      String(source.ino),
+      String(source.size),
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.equal(result.status, 0, result.stderr || result.error?.message);
+  assert.deepEqual(await readdir(dest), ['demo.txt']);
+  assert.equal(await readFile(path.join(dest, 'demo.txt'), 'utf8'), 'demo');
+});
+
 test('paired multipart uploads publish once, preserve independent successes and never overwrite', async (t) => {
   const f = await setup(t, { limits: { files: 3, bytes: 8 } });
   const files = [

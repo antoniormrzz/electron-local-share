@@ -7,7 +7,23 @@ export function validPort(port: unknown): port is number {
   return typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65535;
 }
 
+const writes = new Map<string, Promise<void>>();
+
 export async function saveSettings(userData: string, settings: Settings) {
+  const key = path.resolve(userData);
+  const previous = writes.get(key);
+  const next = (previous ?? Promise.resolve())
+    .catch(() => {})
+    .then(() => writeSettings(key, settings));
+  writes.set(key, next);
+  try {
+    await next;
+  } finally {
+    if (writes.get(key) === next) writes.delete(key);
+  }
+}
+
+async function writeSettings(userData: string, settings: Settings) {
   await mkdir(userData, { recursive: true });
   const file = path.join(userData, 'settings-v2.json');
   const temp = file + '.' + randomUUID() + '.tmp';
