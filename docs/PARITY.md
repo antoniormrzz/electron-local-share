@@ -1,5 +1,13 @@
 # Givetron verification
 
+## Video resume and subtitle timing
+
+All 40 automated desktop tests passed on macOS. Headless Chrome resumed a generated video after closing the player, reloading the viewer, and restarting sharing at the same address. The checks covered a second browser with storage disabled, the unlocked resume prompt, starting over, completion, and replacement of the video under its original name.
+
+At a 320-pixel viewport the device picker appeared above a scrolling language list. The browser checks inspected native caption cues during playback and while paused, including earlier/later adjustments, reset, cues crossing time zero, language switches, replacement subtitles, private file reselection, and cancelling the picker. The device file stayed in the browser.
+
+Physical iPhone Safari and Android Chrome verification is still pending for the system file chooser, playback after choosing Resume, and adjusted subtitles after entering native fullscreen.
+
 ## 2.4 local subtitle checks
 
 Generated SRT and WebVTT fixtures cover folder matching, preference fallback, multiline cues, encoding, timing, cancellation, and the 4 MiB limit. The two-browser check inspects the native text track and its active cue during playback and after seeking. It also exercises independent language choices, private device files, watcher updates, malformed subtitles, delayed reads, and teardown on reconnect, Reset, and Stop.

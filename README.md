@@ -32,7 +32,9 @@ Open a file’s three-dot menu and choose **Download** to save a copy. Image and
 
 ## Watch a video with subtitles
 
-Tap the video’s filename to open the player. Use its playback controls to pause or seek, **CC** below the video to choose captions, and **×** to close the player. If the browser can’t play that video format, use **Download** in the file’s menu to open a copy in another player.
+Tap the video’s filename to open the player. Use its playback controls to pause or seek, **Subtitles** below the video to choose captions, and **×** to close the player. If the browser can’t play that video format, use **Download** in the file’s menu to open a copy in another player.
+
+After at least five seconds, closing an unfinished video saves your place in this browser. Reopen it at the same Givetron address and choose **Resume at** the displayed time or **Start over**. Closing that choice keeps your place and leaves the file free for others to edit. Finishing the video clears its bookmark. You can resume after the host restarts sharing. A replacement file starts fresh.
 
 ### Make subtitles available to everyone
 
@@ -46,12 +48,18 @@ Tap the video’s filename to open the player. Use its playback controls to paus
    Night Train.pt-BR.vtt
    ```
 
-2. Open **Night Train.mp4**, tap **CC**, and select a track. The untagged file appears as **Default**. The other three are labeled by language. When two tracks have the same language label, the menu adds their file formats. You can add tracks while the video is open. Place them on the desktop or use the viewer’s **Upload files** action if the host has enabled it.
+2. Open **Night Train.mp4**, tap **Subtitles**, and select a track. The untagged file appears as **Default**. The other three are labeled by language. When two tracks have the same language label, the menu adds their file formats. You can add tracks while the video is open. Place them on the desktop or use the viewer’s **Upload files** action if the host has enabled it.
 3. Switch tracks at any time or choose **Off**. Captions start off on a fresh browser. The viewer remembers a selected language and looks for it on the next video, trying another variant of the same language if necessary. If no match exists, captions stay off for that video. Choosing **Off** is also remembered. An untagged **Default** track applies to the current video.
 
 ### Use a subtitle file from your own device
 
-Open the video, tap **CC → Open subtitle file…**, and choose an SRT or WebVTT file from your phone or computer. Its name can be different from the video’s. Only your browser uses this track, and the desktop’s upload switch can stay off. Pick it again when you reopen the video. Givetron reads subtitles in browser memory and uses the timing in the file.
+Open the video and tap **Subtitles → Open from this device…**. This is the first action above the language list, even when there are no shared subtitles. On a phone in native fullscreen, return to the inline player to see it. Choose an SRT or WebVTT file from your device. Its name can differ from the video’s. Only your browser uses it, and desktop uploads can stay off. Select the file again when you reopen the video.
+
+### Adjust subtitle timing
+
+Choose a subtitle track, then reopen **Subtitles** below the video. If the words appear after the speaker says them, tap **Earlier 0.5s**. If they appear too soon, tap **Later 0.5s**. Each tap takes effect immediately. Keep tapping while you listen, or pause on a line to fine-tune it. **Reset** returns to **Original timing**.
+
+This browser remembers each adjustment for that video and track, including a private subtitle you select again. A different language has its own timing. You can return to fullscreen after adjusting. The original subtitle file stays unchanged.
 
 ### Write or troubleshoot a subtitle
 
@@ -65,7 +73,7 @@ The train leaves at dawn.
 
 Leave a blank line between cues and number the next one `2`. For a translation, copy the file, keep the numbers and times, and translate the caption lines. For example, the same cue in `Night Train.es.srt` could read “El tren sale al amanecer.”
 
-If a language is missing from **CC**, check the folder, spelling, and true extension, especially `.srt.txt`. If a listed track shows no text, select it and seek to a cue’s time. Each file can be up to **4 MiB**. Use UTF-8 for either format, or UTF-16 with a byte-order mark for SRT. A WebVTT file starts with `WEBVTT` and a blank line.
+If a language is missing from **Subtitles**, check the folder, spelling, and true extension, especially `.srt.txt`. If a listed track shows no text, select it and seek to a cue’s time. Each file can be up to **4 MiB**. Use UTF-8 for either format, or UTF-16 with a byte-order mark for SRT. A WebVTT file starts with `WEBVTT` and a blank line.
 
 ## Listen to a folder of music
 

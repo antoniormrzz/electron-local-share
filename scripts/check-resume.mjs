@@ -80,6 +80,6 @@ export async function checkResume(page, folder, server) {
   await writeFile(movie, bytes);
   await page.reload();
   await open(page);
-  await page.locator('.player video').waitFor();
+  await bookmark();
   await close();
 }

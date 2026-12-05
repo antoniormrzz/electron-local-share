@@ -11,6 +11,7 @@ import { checkMusic } from './check-music.mjs';
 import { checkSettings } from './check-settings.mjs';
 import { chromium } from 'playwright-core';
 import { testDirectory } from './test-workspace.mjs';
+import { Pairings } from '../apps/desktop/src/main/pairings.ts';
 import { startShare } from '../apps/desktop/src/main/share.ts';
 const temp = await testDirectory('browser');
 let server, browser;
@@ -19,18 +20,22 @@ try {
   await mkdir(folder);
   await writeFile(path.join(folder, 'Example.txt'), 'Quiet browser test');
   const resources = process.env.GIVETRON_PACKAGED_RESOURCES;
-  server = await startShare(
-    folder,
-    0,
-    resources
-      ? path.join(resources, 'remote')
-      : fileURLToPath(new URL('../apps/remote/dist', import.meta.url)),
-    '127.0.0.1',
-    undefined,
-    undefined,
-    undefined,
-    resources ? path.join(resources, 'givetron-edit') : undefined,
-  );
+  const pairings = new Pairings();
+  const start = (port) =>
+    startShare(
+      folder,
+      port,
+      resources
+        ? path.join(resources, 'remote')
+        : fileURLToPath(new URL('../apps/remote/dist', import.meta.url)),
+      '127.0.0.1',
+      pairings,
+      undefined,
+      undefined,
+      resources ? path.join(resources, 'givetron-edit') : undefined,
+    );
+  server = await start(0);
+  const port = Number(new URL(server.url).port);
   browser = await chromium.launchPersistentContext(path.join(temp, 'profile'), {
     channel: 'chrome',
     headless: true,
@@ -225,6 +230,11 @@ try {
   await captionsPage.close();
   await music.waitFor({ state: 'hidden' });
   assert.equal(await page.locator('audio').count(), 0);
+  server = await start(port);
+  await page.goto(server.url + '/files?dir=Resume');
+  await page.locator('.file').filter({ hasText: 'Trip.webm' }).click();
+  await page.getByRole('button', { name: 'Resume at 0:07' }).click();
+  await page.waitForFunction(() => document.querySelector('.player video')?.currentTime >= 7);
   console.log('Headless browser check passed.');
 } finally {
   await browser?.close();
