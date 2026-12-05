@@ -87,7 +87,8 @@ try {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, share);
   await owner.getByRole('button', { name: 'Choose folder' }).click();
-  await owner.getByRole('button', { name: 'Save settings' }).click();
+  await owner.getByRole('button', { name: 'Save connection settings' }).click();
+  await owner.getByRole('button', { name: 'Share', exact: true }).click();
   const occupied = createServer((socket) => socket.end());
   await new Promise((resolve, reject) =>
     occupied.once('error', reject).listen(port, lanAddress(), resolve),
@@ -146,7 +147,8 @@ try {
   await visitor.getByText('No filenames match your search.').waitFor();
   await visitor.getByRole('searchbox').fill('SESSION');
   await visitor.waitForFunction(() => document.querySelectorAll('li').length === 1);
-  const download = visitor.getByRole('link', { name: 'Download ' + filename, exact: true });
+  await visitor.getByRole('button', { name: 'Actions for ' + filename }).click();
+  const download = visitor.getByRole('menuitem', { name: 'Download', exact: true });
   const saved = path.join(temp, 'downloaded.txt');
   const downloaded = app.evaluate(
     ({ session }, target) =>

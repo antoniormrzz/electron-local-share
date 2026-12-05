@@ -26,7 +26,7 @@
     "format:check": "prettier --check --ignore-unknown .",
     "package": "pnpm --filter @givetron/remote build && pnpm --filter @givetron/desktop package",
     "make": "pnpm --filter @givetron/remote build && pnpm --filter @givetron/desktop make",
-    "smoke": "node apps/desktop/scripts/build-edit.mjs && pnpm --filter @givetron/remote build && node scripts/browser-check.mjs",
+    "smoke": "node apps/desktop/scripts/build-edit.mjs && pnpm --filter @givetron/remote build && pnpm --filter @givetron/desktop exec vite build --config vite.renderer.config.mts && node scripts/browser-check.mjs",
     "smoke:native": "node scripts/smoke.mjs"
   },
   "devDependencies": {

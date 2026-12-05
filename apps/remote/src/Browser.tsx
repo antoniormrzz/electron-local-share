@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import EntryActions from './EntryActions';
 import Thumbnail from './Thumbnail';
 import { useConnection } from './use-connection';
@@ -19,9 +20,6 @@ export default function Browser() {
           <span role="status" className="connection-status">
             {connection.status}
           </span>
-          <a href="https://givetron.netlify.app/" rel="noreferrer">
-            Website
-          </a>
         </div>
       </header>
       <section className="surface">
@@ -39,6 +37,16 @@ export default function Browser() {
           </p>
         )}
       </section>
+      <footer>
+        <a
+          href="https://givetron.netlify.app/"
+          rel="noreferrer"
+          target="_blank"
+          aria-label="Givetron website"
+        >
+          Givetron <Icon name="external" />
+        </a>
+      </footer>
     </main>
   );
 }
@@ -70,16 +78,31 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
     const timer = setTimeout(() => setApplied(query), 250);
     return () => clearTimeout(timer);
   }, [query]);
+  function refresh() {
+    setPhase('loading');
+    setAttempt((n) => n + 1);
+  }
   const filtered = searchFiles(files, applied);
   return (
     <>
       <div className="heading">
         <h1>Shared files</h1>
-        {phase === 'ready' && (
-          <span className="count">
-            {files.length} {files.length === 1 ? 'item' : 'items'}
-          </span>
-        )}
+        <div className="list-tools">
+          {phase === 'ready' && (
+            <span className="count">
+              {files.length} {files.length === 1 ? 'item' : 'items'}
+            </span>
+          )}
+          <button
+            className="icon-button"
+            aria-label="Refresh files"
+            title="Refresh files"
+            disabled={phase === 'loading'}
+            onClick={refresh}
+          >
+            <Icon name="refresh" />
+          </button>
+        </div>
       </div>
       {dir && (
         <nav className="crumbs" aria-label="Folder path">
@@ -107,7 +130,13 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
       </label>
       {playing && (
         <section className="player">
-          <button onClick={() => setPlaying(null)}>Close player</button>
+          <button
+            className="icon-button"
+            aria-label="Close player"
+            onClick={() => setPlaying(null)}
+          >
+            <Icon name="close" />
+          </button>
           <h2>{playing.name}</h2>
           {playing.media === 'video' ? (
             <video
@@ -120,12 +149,6 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
           ) : (
             <audio key={playing.url} src={'/api/file/' + playing.url} controls autoPlay />
           )}
-          <p>
-            Playback depends on your browser.{' '}
-            <a href={'/api/file/' + playing.url + '?download=1'} download>
-              Download file
-            </a>
-          </p>
         </section>
       )}
       {phase === 'loading' ? (
@@ -133,14 +156,7 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
       ) : phase === 'error' ? (
         <section role="alert">
           <p>The shared folder could not be loaded.</p>
-          <button
-            onClick={() => {
-              setPhase('loading');
-              setAttempt((n) => n + 1);
-            }}
-          >
-            Try again
-          </button>
+          <button onClick={refresh}>Try again</button>
         </section>
       ) : filtered.length === 0 ? (
         <p role="status">
@@ -150,7 +166,7 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
         <ul>
           {filtered.map((file) => (
             <li key={file.url}>
-              <Thumbnail file={file} />
+              <Thumbnail key={file.version} file={file} />
               {file.kind === 'link' ? (
                 <div className="file">
                   <strong>{file.name}</strong>
@@ -173,28 +189,14 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
                   <small>{file.size}</small>
                 </a>
               )}
-              {file.kind === 'file' && (
-                <a
-                  className="download"
-                  aria-label={'Download ' + file.name}
-                  href={'/api/file/' + file.url + '?download=1'}
-                  download
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
-                  </svg>
-                </a>
-              )}
-              {file.kind !== 'folder' && (policy.rename || policy.delete) && (
-                <div className="edit-actions">
-                  {(['rename', 'delete'] as const).map(
-                    (action) =>
-                      policy[action] && (
-                        <EntryActions key={action + file.version} action={action} file={file} />
-                      ),
-                  )}
-                </div>
-              )}
+              {file.kind !== 'folder' &&
+                (file.kind === 'file' || policy.rename || policy.delete) && (
+                  <EntryActions
+                    key={file.version + policy.rename + policy.delete}
+                    file={file}
+                    policy={policy}
+                  />
+                )}
             </li>
           ))}
         </ul>

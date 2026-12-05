@@ -1,0 +1,63 @@
+// Exercise the built renderer without touching the system clipboard, login items or Electron.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export async function checkSettings(browser) {
+  const page = await browser.newPage();
+  const assets = fileURLToPath(
+    new URL('../apps/desktop/.vite/renderer/main_window/', import.meta.url),
+  );
+  await page.route('http://desktop.test/**', (route) => {
+    const name = new URL(route.request().url()).pathname.slice(1) || 'index.html';
+    const file = path.resolve(assets, name);
+    return file.startsWith(assets) ? route.fulfill({ path: file }) : route.abort();
+  });
+  await page.addInitScript(() => {
+    const state = {
+      settings: { folder: '/Shared/Studio', port: 3000 },
+      url: 'http://192.0.2.1:3000',
+      pairingUrl: 'http://192.0.2.1:3000/?token=demo',
+      issue: null,
+    };
+    window.givetron = {
+      state: async () => state,
+      onState: () => () => {},
+      copy: async () => {},
+      reset: async () => state,
+      stop: async () => {
+        state.url = null;
+        return state;
+      },
+      save: async (port, folder, adapter) => {
+        Object.assign(state.settings, { port, folder, adapter });
+        return state;
+      },
+    };
+  });
+  await page.clock.install();
+  await page.goto('http://desktop.test/');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Copy URL').click();
+  await button('Copy URL · Copied').waitFor();
+  await button('Copy pairing URL').waitFor();
+  await page.clock.fastForward(2000);
+  await button('Copy URL').waitFor();
+  await button('Settings').click();
+  assert.equal(await page.getByRole('switch').count(), 4);
+  const form = page.getByRole('form', { name: 'Connection settings' });
+  assert(await form.getByRole('button', { name: 'Save connection settings' }).isDisabled());
+  page.once('dialog', (d) => d.accept());
+  await form.getByRole('button', { name: 'Reset connections' }).click();
+  await page.getByText('Connections reset. Scan again to pair.').waitFor();
+  await page.clock.fastForward(4300);
+  assert.equal(await page.locator('.toast').count(), 0);
+  await button('Stop sharing').click();
+  await page.getByLabel('Sharing port').fill('4000');
+  await button('Save connection settings').click();
+  await page.getByText('Connection settings saved.').waitFor();
+  assert.equal(await page.getByLabel('Sharing port').inputValue(), '4000');
+  await page.clock.fastForward(4300);
+  assert.equal(await page.locator('.toast').count(), 0);
+  await page.close();
+}

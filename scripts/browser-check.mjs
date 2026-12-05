@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile, rm, copyFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { checkSettings } from './check-settings.mjs';
 import { chromium } from 'playwright-core';
 import { testDirectory } from './test-workspace.mjs';
 import { startShare } from '../apps/desktop/src/main/share.ts';
@@ -44,7 +45,18 @@ try {
   const before = await readdir(folder, { recursive: true });
   const page = browser.pages()[0];
   await page.clock.install();
-  await page.goto(server.pairingUrl);
+  // Follow the scan from a different site, including a revisit after token rotation.
+  const camera = 'http://scanner.test/';
+  const invite = server.pairingUrl;
+  await page.route(camera, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<a href="' + invite + '">Open scan</a>' }),
+  );
+  for (let i = 0; i < 2; i++) {
+    await page.goto(camera);
+    await page.getByRole('link', { name: 'Open scan' }).click();
+    await page.getByRole('link', { name: 'Example.txt 18 B' }).waitFor();
+    assert.equal(page.url(), server.url + '/');
+  }
   await page.getByText('Example.txt', { exact: true }).waitFor();
   for (const colorScheme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme });
@@ -78,39 +90,60 @@ try {
       [...document.querySelectorAll('canvas')].length === 2 &&
       [...document.querySelectorAll('canvas')].every((c) => c.style.opacity === '1'),
   );
+  await page.locator('.file').filter({ hasText: 'Clip.webm' }).click();
+  await page.locator('.player video').waitFor();
+  assert.equal(await page.locator('.player a').count(), 0);
+  await page.getByRole('button', { name: 'Close player' }).click();
+  await page.locator('.player').waitFor({ state: 'hidden' });
   await page.goBack();
   await page.getByText('Example.txt', { exact: true }).waitFor();
   assert.deepEqual(await readdir(folder, { recursive: true }), before);
   await page.clock.resume();
-  const rename = page.getByRole('button', { name: 'Rename Example.txt', exact: true });
+  const menu = (name) => page.getByRole('button', { name: 'Actions for ' + name, exact: true });
+  const choose = async (name, action) => {
+    await menu(name).click();
+    await page.getByRole('menuitem', { name: action, exact: true }).click();
+  };
+  await writeFile(path.join(folder, 'New arrival.txt'), 'new');
+  await page.getByRole('button', { name: 'Refresh files' }).click();
+  await page.getByRole('link', { name: 'New arrival.txt 3 B' }).waitFor();
+  await menu('Example.txt').click();
+  assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Download']);
+  const downloadEvent = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'Download' }).click();
+  assert.equal((await downloadEvent).suggestedFilename(), 'Example.txt');
   const policy = { rename: true, delete: false, hideDotfiles: true };
   server.setPolicy(policy);
-  await rename.click();
+  await choose('Example.txt', 'Rename file');
   const dialog = page.getByRole('dialog');
   await dialog.waitFor();
   server.setPolicy({ ...policy, rename: false });
   await dialog.waitFor({ state: 'hidden' });
-  await rename.waitFor({ state: 'hidden' });
+  await menu('Example.txt').click();
+  assert.equal(await page.getByRole('menuitem', { name: 'Rename file' }).count(), 0);
+  await page.keyboard.press('Escape');
   server.setPolicy(policy);
-  await rename.click();
+  await choose('Example.txt', 'Rename file');
   await page.getByLabel('New filename').fill('Changed.txt');
   await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
   await page.getByRole('link', { name: 'Changed.txt 18 B' }).waitFor();
   server.setPolicy({ ...policy, delete: true });
-  const remove = page.getByRole('button', { name: 'Delete Changed.txt', exact: true });
-  await remove.click();
+  await choose('Changed.txt', 'Delete file');
   const confirm = page.getByRole('dialog', { name: 'Delete file' });
   await confirm.getByText('Changed.txt', { exact: true }).waitFor();
   await confirm.getByRole('button', { name: 'Cancel' }).click();
-  await remove.click();
+  await choose('Changed.txt', 'Delete file');
   server.setPolicy(policy);
   await confirm.waitFor({ state: 'hidden' });
-  await remove.waitFor({ state: 'hidden' });
+  await menu('Changed.txt').click();
+  assert.equal(await page.getByRole('menuitem', { name: 'Delete file' }).count(), 0);
+  await page.keyboard.press('Escape');
   server.setPolicy({ ...policy, rename: false, delete: true });
-  await remove.click();
+  await choose('Changed.txt', 'Delete file');
   await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('link', { name: 'Changed.txt 18 B' }).waitFor({ state: 'hidden' });
-  assert.deepEqual(await readdir(folder), ['Listening room']);
+  assert.deepEqual(await readdir(folder), ['Listening room', 'New arrival.txt']);
+  if (!resources) await checkSettings(browser);
   console.log('Headless browser check passed.');
 } finally {
   await browser?.close();

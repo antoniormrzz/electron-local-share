@@ -1,12 +1,127 @@
 import { useEffect, useRef, useState } from 'react';
-import { portableName, type SharedFile } from '@givetron/protocol';
+import Icon from './Icon';
+import { portableName, type SharedFile, type ViewerPolicy } from '@givetron/protocol';
 
-export default function EntryActions({
+type Action = 'rename' | 'delete';
+
+export default function EntryActions({ file, policy }: { file: SharedFile; policy: ViewerPolicy }) {
+  const [open, setOpen] = useState(false);
+  const [above, setAbove] = useState(false);
+  const [action, setAction] = useState<Action | null>(null);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    wrapper.current
+      ?.querySelector<HTMLElement>('[role="menuitem"]')
+      ?.focus({ preventScroll: true });
+    function outside(event: Event) {
+      if (event.target instanceof Node && !wrapper.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  }, [open]);
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+  return (
+    <div className="file-actions" ref={wrapper}>
+      <button
+        ref={trigger}
+        className="icon-button"
+        aria-label={'Actions for ' + file.name}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => {
+          setAbove((trigger.current?.getBoundingClientRect().bottom ?? 0) + 160 > innerHeight);
+          setOpen(!open);
+        }}
+      >
+        <Icon name="more" />
+      </button>
+      {open && (
+        <div
+          className={'action-menu' + (above ? ' above' : '')}
+          role="menu"
+          aria-label={'Actions for ' + file.name}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              close();
+            }
+            if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+              e.preventDefault();
+              const items = Array.from(
+                e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+              );
+              const i = items.indexOf(document.activeElement as HTMLElement);
+              const next =
+                e.key === 'Home'
+                  ? 0
+                  : e.key === 'End'
+                    ? items.length - 1
+                    : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+              items[next]?.focus();
+            }
+          }}
+        >
+          {file.kind === 'file' && (
+            <a
+              role="menuitem"
+              href={'/api/file/' + file.url + '?download=1'}
+              download
+              onClick={close}
+            >
+              <Icon name="download" />
+              Download
+            </a>
+          )}
+          {(['rename', 'delete'] as const).map(
+            (kind) =>
+              policy[kind] && (
+                <button
+                  role="menuitem"
+                  key={kind}
+                  className={kind}
+                  onClick={() => {
+                    close();
+                    setAction(kind);
+                  }}
+                >
+                  <Icon name={kind} />
+                  {kind === 'rename' ? 'Rename file' : 'Delete file'}
+                </button>
+              ),
+          )}
+        </div>
+      )}
+      {action && policy[action] && (
+        <EditDialog
+          file={file}
+          action={action}
+          done={() => {
+            setAction(null);
+            trigger.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function EditDialog({
   file,
   action,
+  done,
 }: {
   file: SharedFile;
-  action: 'rename' | 'delete';
+  action: Action;
+  done: () => void;
 }) {
   const renaming = action === 'rename';
   const label = renaming ? 'Rename' : 'Delete';
@@ -16,7 +131,7 @@ export default function EntryActions({
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     const element = dialog.current;
-    return () => element?.close();
+    element?.showModal();
   }, []);
   async function submit() {
     if (renaming && !portableName(name)) {
@@ -46,45 +161,34 @@ export default function EntryActions({
     }
   }
   return (
-    <>
-      <button
-        className="entry-action"
-        aria-label={label + ' ' + file.name}
-        onClick={() => {
-          setError('');
-          setName(file.name);
-          dialog.current?.showModal();
+    <dialog onClose={done} ref={dialog} aria-label={label + ' file'}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
         }}
       >
-        {label}
-      </button>
-      <dialog ref={dialog} aria-label={label + ' file'}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <h2>
-            {label} {file.kind === 'link' ? 'shortcut' : 'file'}
-            {renaming ? '' : ' permanently?'}
-          </h2>
-          <p>{file.relative}</p>
-          {renaming && (
-            <label>
-              New filename
-              <input required value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-          )}
-          {error && <p role="alert">{error}</p>}
-          <div>
-            <button type="button" onClick={() => dialog.current?.close()}>
-              Cancel
-            </button>
-            <button disabled={busy || (renaming && name === file.name)}>{label}</button>
-          </div>
-        </form>
-      </dialog>
-    </>
+        <h2>
+          {label} {file.kind === 'link' ? 'shortcut' : 'file'}
+          {renaming ? '' : ' permanently?'}
+        </h2>
+        <p>{file.relative}</p>
+        {renaming && (
+          <label>
+            New filename
+            <input required value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <div>
+          <button type="button" onClick={() => dialog.current?.close()}>
+            Cancel
+          </button>
+          <button className={action} disabled={busy || (renaming && name === file.name)}>
+            {label}
+          </button>
+        </div>
+      </form>
+    </dialog>
   );
 }

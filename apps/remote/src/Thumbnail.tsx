@@ -22,12 +22,15 @@ export default function Thumbnail({ file }: { file: SharedFile }) {
       decoding++;
       const asset = file.preview === 'video' ? document.createElement('video') : new Image();
       let ended = false;
+      let sampledLater = false;
       function finish() {
         if (ended) return;
         ended = true;
         clearTimeout(timer);
         asset.onerror = null;
         if (asset instanceof HTMLVideoElement) {
+          asset.onloadedmetadata = null;
+          asset.onseeked = null;
           asset.onloadeddata = null;
           asset.pause();
           asset.removeAttribute('src');
@@ -50,6 +53,22 @@ export default function Thumbnail({ file }: { file: SharedFile }) {
         const ctx = canvas.getContext('2d');
         if (side && ctx) {
           ctx.drawImage(asset, (w - side) / 2, (h - side) / 2, side, side, 0, 0, 80, 80);
+          if (asset instanceof HTMLVideoElement) {
+            const pixels = ctx.getImageData(0, 0, 80, 80).data;
+            let lit = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+              if (Math.max(pixels[i]!, pixels[i + 1]!, pixels[i + 2]!) > 25) lit++;
+            }
+            if (lit < 64) {
+              if (!sampledLater && Number.isFinite(asset.duration) && asset.duration > 0.2) {
+                sampledLater = true;
+                asset.currentTime = asset.duration * 0.55;
+                return;
+              }
+              finish();
+              return;
+            }
+          }
           canvas.style.opacity = '1';
           ready = true;
         }
@@ -60,7 +79,13 @@ export default function Thumbnail({ file }: { file: SharedFile }) {
         asset.muted = true;
         asset.playsInline = true;
         asset.preload = 'auto';
-        asset.onloadeddata = draw;
+        asset.onseeked = draw;
+        asset.onloadedmetadata = () => {
+          if (Number.isFinite(asset.duration) && asset.duration > 0.1) {
+            asset.currentTime = Math.min(2, asset.duration * 0.15);
+          } else if (asset.readyState >= 2) draw();
+          else asset.onloadeddata = draw;
+        };
       } else asset.onload = draw;
       asset.src = '/api/file/' + file.url;
     }
@@ -85,6 +110,11 @@ export default function Thumbnail({ file }: { file: SharedFile }) {
       <svg viewBox="0 0 24 24">
         {file.kind === 'folder' ? (
           <path d="M2 6h8l2 3h10v11H2z" />
+        ) : file.preview === 'video' ? (
+          <>
+            <rect x="2" y="5" width="20" height="14" rx="2" />
+            <path d="m10 9 5 3-5 3z" />
+          </>
         ) : (
           <path d="M6 3h8l4 4v14H6zM14 3v5h4" />
         )}
