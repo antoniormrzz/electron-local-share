@@ -1,6 +1,7 @@
 import { playbackSocket, mediaRef } from './playback';
 import { useEffect, useRef, useState } from 'react';
 import type { SharedFile } from '@givetron/protocol';
+import { historyValue, saveHistory } from './viewer-history';
 import CaptionedVideo from './CaptionedVideo';
 import Icon from './Icon';
 
@@ -14,6 +15,14 @@ export default function Player({
   close: () => void;
 }) {
   const [status, setStatus] = useState<'opening' | 'ready' | 'failed' | 'ended'>('opening');
+  const [bookmark] = useState(() => (file.media === 'video' ? historyValue(file.mediaId) : 0));
+  const [pending, setPending] = useState(bookmark >= 5);
+  const [start, setStart] = useState(0);
+  function begin(position: number) {
+    if (!position) saveHistory(file.mediaId, 0);
+    setStart(position);
+    setPending(false);
+  }
   const [attempt, setAttempt] = useState(0);
   const lease = useRef<WebSocket | null>(null);
   function finish(next: 'ended' | 'failed') {
@@ -26,6 +35,7 @@ export default function Player({
   }
   const { relative, version } = file;
   useEffect(() => {
+    if (pending) return;
     const socket = playbackSocket({ relative, version });
     lease.current = socket;
     socket.onmessage = (event) => {
@@ -38,7 +48,7 @@ export default function Player({
       socket.close();
       lease.current = null;
     };
-  }, [relative, version, attempt]);
+  }, [relative, version, attempt, pending]);
   return (
     <section className="player">
       <button className="icon-button" aria-label="Close player" onClick={close}>
@@ -49,12 +59,21 @@ export default function Player({
         <CaptionedVideo
           file={file}
           files={files}
+          start={start}
           active={status === 'ready'}
           ended={() => finish('ended')}
           failed={() => finish('failed')}
         />
       )}
-      {status === 'ready' ? (
+      {pending ? (
+        <div className="resume-actions">
+          <button onClick={() => begin(bookmark)}>
+            Resume at {Math.floor(bookmark / 60)}:
+            {String(Math.floor(bookmark % 60)).padStart(2, '0')}
+          </button>
+          <button onClick={() => begin(0)}>Start over</button>
+        </div>
+      ) : status === 'ready' ? (
         file.media !== 'video' && (
           <audio
             ref={mediaRef}
@@ -68,6 +87,7 @@ export default function Player({
       ) : status === 'ended' ? (
         <button
           onClick={() => {
+            setStart(0);
             setStatus('opening');
             setAttempt((n) => n + 1);
           }}

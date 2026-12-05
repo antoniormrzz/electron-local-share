@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { checkUploads } from './check-uploads.mjs';
 import { checkImages } from './check-images.mjs';
+import { checkResume } from './check-resume.mjs';
 import { checkSubtitles } from './check-subtitles.mjs';
 import { checkMusic } from './check-music.mjs';
 import { checkSettings } from './check-settings.mjs';
@@ -194,6 +195,7 @@ try {
   await crumbs.waitFor({ state: 'hidden' });
   await checkImages(page, folder, server);
   await checkUploads(page, folder, server);
+  await checkResume(page, folder, server);
   await checkSubtitles(page, folder, server);
   await checkMusic(page, folder, server);
   if (!resources) await checkSettings(browser);

@@ -268,3 +268,28 @@ test('music listings identify the file across renames and reject stale media ran
     409,
   );
 });
+
+test('viewer media identity survives restart and changes with file or root replacement', async (t) => {
+  const f = await fixture(t);
+  const movie = path.join(f.folder, 'Film.mp4');
+  await writeFile(movie, 'first');
+  let url = await f.start();
+  const list = async () => (await (await f.fetch(url + '/api/filelist')).json())[0];
+  const first = await list();
+  assert.match(first.mediaId, /^[\w-]{43}$/);
+  await f.stop();
+  url = await f.start();
+  const again = await list();
+  assert.equal(again.mediaId, first.mediaId);
+  assert.notEqual(again.version, first.version);
+  await rename(movie, path.join(f.temp, 'old.mp4'));
+  await writeFile(movie, 'other');
+  const replaced = await list();
+  assert.notEqual(replaced.mediaId, first.mediaId);
+  await f.stop();
+  await rename(f.folder, f.folder + '-old');
+  await mkdir(f.folder);
+  await rename(path.join(f.folder + '-old', 'Film.mp4'), movie);
+  url = await f.start();
+  assert.notEqual((await list()).mediaId, replaced.mediaId);
+});

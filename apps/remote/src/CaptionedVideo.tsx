@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { SharedFile } from '@givetron/protocol';
 import Icon from './Icon';
+import { followVideo } from './video-progress';
 import { detachMedia } from './playback';
 import { subtitleTracks, preferredTrack } from './subtitle-tracks';
 import { loadSubtitle } from './subtitle-text';
@@ -26,12 +27,14 @@ export default function CaptionedVideo({
   file,
   files,
   active,
+  start,
   ended,
   failed,
 }: {
   file: SharedFile;
   files: SharedFile[];
   active: boolean;
+  start: number;
   ended: () => void;
   failed: () => void;
 }) {
@@ -43,14 +46,19 @@ export default function CaptionedVideo({
   const dialog = useRef<HTMLDialogElement>(null),
     picker = useRef<HTMLInputElement>(null);
   const video = useRef<HTMLVideoElement>(null);
-  const attach = useCallback((element: HTMLVideoElement | null) => {
-    if (!element) return;
-    video.current = element;
-    return () => {
-      video.current = null;
-      detachMedia(element);
-    };
-  }, []);
+  const attach = useCallback(
+    (element: HTMLVideoElement | null) => {
+      if (!element) return;
+      video.current = element;
+      const stopTracking = followVideo(element, file.mediaId, start);
+      return () => {
+        stopTracking();
+        video.current = null;
+        detachMedia(element);
+      };
+    },
+    [file.mediaId, start],
+  );
   const sidecar =
     choice && 'sidecar' in choice
       ? tracks.find((t) => t.file.relative === choice.sidecar)
@@ -133,7 +141,7 @@ export default function CaptionedVideo({
         src={'/api/file/' + file.url + '?version=' + encodeURIComponent(file.version)}
         controls
         playsInline
-        autoPlay
+        autoPlay={start === 0}
         onEnded={ended}
         onError={failed}
       />

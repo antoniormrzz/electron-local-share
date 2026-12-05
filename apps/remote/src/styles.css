@@ -631,3 +631,12 @@ footer svg {
   max-height: 80dvh;
   overflow-y: auto;
 }
+
+.resume-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.resume-actions button:first-child {
+  background: var(--accent);
+}

@@ -1,5 +1,5 @@
 import { Pairings, newInvite } from './pairings.ts';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { installUploads, type UploadOptions } from './uploads.ts';
 import { UploadStages } from './upload-stage.ts';
@@ -120,6 +120,24 @@ export async function startShare(
     throw new Error('Choose an available folder in Settings.');
   const rootId = await stat(root, { bigint: true });
   const versionKey = randomBytes(32);
+  // Unlike request versions, viewer history must survive a sharing restart.
+  function mediaIdentity(relative: string, info: BigIntStats) {
+    return createHash('sha256')
+      .update(
+        JSON.stringify([
+          root,
+          fileId(rootId),
+          String(rootId.birthtimeNs),
+          relative,
+          fileId(info),
+          String(info.birthtimeNs),
+          String(info.ctimeNs),
+          String(info.mtimeNs),
+          String(info.size),
+        ]),
+      )
+      .digest('base64url');
+  }
   function version(relative: string, info: BigIntStats) {
     return createHmac('sha256', versionKey)
       .update(
@@ -282,6 +300,9 @@ export async function startShare(
                     .digest('base64url'),
                 }
               : {}),
+            ...(kind === 'file' && (mime?.startsWith('video/') || /\.(srt|vtt)$/i.test(entry.name))
+              ? { mediaId: mediaIdentity(itemPath, info) }
+              : {}),
             kind,
             relative: itemPath,
             version: version(itemPath, info),
@@ -323,6 +344,7 @@ export async function startShare(
             media: file.media,
             audioType: file.audioType,
             musicId: file.musicId,
+            mediaId: file.mediaId,
             kind: file.kind,
             relative: file.relative,
             preview: file.preview,
