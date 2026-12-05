@@ -85,6 +85,13 @@ export async function checkMusic(page, folder, server) {
   await button('Repeat off').click();
   await button('Repeat all').click();
   await button('Repeat one').waitFor();
+  const repeated = await player.locator('audio').elementHandle();
+  await repeated.evaluate(async (a) => {
+    a.currentTime = a.duration - 0.2;
+    await a.play();
+  });
+  await page.waitForFunction((a) => a.currentTime < 1 && !a.paused, repeated);
+  assert(await repeated.evaluate((a) => a === document.querySelector('.music-player audio')));
   await button('Shuffle').click();
   assert.equal(await button('Shuffle').getAttribute('aria-pressed'), 'true');
   await button('Pause').click();
@@ -94,6 +101,30 @@ export async function checkMusic(page, folder, server) {
   await page.locator('.player video').waitFor();
   await player.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Close player' }).click();
+  // A rapid pair of skips must cancel the first opening lease/preload.
+  await writeFile(path.join(source, 'Last.wav'), wav);
+  await utimes(path.join(source, 'Last.wav'), 1, 1);
+  await page.goto(server.url + '/files?dir=Music');
+  await row(page, 'Apple.mp3').click();
+  await button('Pause').waitFor();
+  await button('Next track').evaluate((b) => {
+    b.click();
+    b.click();
+  });
+  await player.getByText('Last.wav', { exact: true }).waitFor();
+  await button('Pause').waitFor();
+  await button('Expand music player').click();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.equal(await page.locator('audio').count(), 1);
+  await button('Close music player').click();
+
+  const broken = path.join(source, 'Unreadable');
+  await mkdir(broken);
+  await writeFile(path.join(broken, 'Bad.mp3'), 'broken fixture');
+  await row(page, 'Unreadable').click();
+  await row(page, 'Bad.mp3').click();
+  await player.getByText('No playable tracks left in this folder.').waitFor();
+  await button('Close music player').click();
   // A second viewer starts playing after the first has already typed a new name.
   await page.goto(server.url + '/files?dir=Music');
   server.setPolicy({ rename: true, delete: true, hideDotfiles: true });

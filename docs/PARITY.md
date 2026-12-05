@@ -1,5 +1,13 @@
 # Givetron verification
 
+## 2.2 music and edit-lock checks
+
+The macOS run passed 24 automated tests. Headless Chromium exercised the bundled viewer using generated MP3 and WAV files and a second independently paired browser. It checked unfiltered queue order after a search, folder navigation and Back, watcher-driven renames, next-track metadata loading, natural advancement, repeat-one playback, rapid skipping, video takeover, an unreadable recording, and teardown on Stop and Reset.
+
+The slow-transfer test waited for the listing to report that the file was editable, then renamed it on the first request. A two-viewer browser test kept a typed name in an open dialog while a second listener paused the song, then saved the name after that player closed.
+
+Physical iOS and Android checks remain open for hardware media keys, screen-lock and background continuation, and the audible quality of transitions. The fade uses approximately 100 milliseconds at each end on browsers that support programmatic media volume. Background suspension, autoplay restrictions, and hardware volume control are device-dependent.
+
 ## 2.1 checkpoint results
 
 The December 5, 2026 run passed all 17 integration tests on Apple silicon and in an emulated Debian ARM64 guest with Landlock enabled. The tests used generated fixtures and a small checked-in WebM. Headless Chrome exercised the built viewer at phone and desktop widths.

@@ -181,8 +181,18 @@ export class MusicPlayback {
     this.audio?.pause();
   }
   advance(automatic: boolean) {
-    if (this.queue.advance(automatic)) this.open();
-    else this.stop('ended');
+    const previousVersion = this.queue.current.version;
+    if (!this.queue.advance(automatic)) {
+      this.stop('ended');
+      return;
+    }
+    // Repeat One (or a single-song cycle) keeps the same protected media element.
+    if (this.audio && this.duration && previousVersion === this.queue.current.version) {
+      this.seek(0);
+      this.play();
+      return;
+    }
+    this.open();
   }
   previous() {
     if (this.position > 3 || !this.queue.previous()) this.seek(0);

@@ -8,6 +8,8 @@ Share one folder from a computer with browsers on the same Wi-Fi. Visitors can s
 
 Browse subfolders, search the current folder, and preview supported images and videos. The viewer follows the device theme. Dotfiles are hidden by default. Rename and delete are independent desktop permissions, both off initially. Changing either permission updates connected browsers immediately. Folder changes appear automatically, including edits made directly on the computer. While a file is open in a Givetron player or being transferred, paired browsers cannot rename or delete it.
 
+Tap a song to start the folder music player. The queue follows the full source folder in its displayed order and updates as files change. You can search or browse elsewhere while listening. Expand the bottom player for seeking, previous, shuffle and repeat. Starting a video closes the music queue.
+
 ![Givetron’s desktop sharing window](website/assets/desktop.webp)
 
 [Product website](https://givetron.netlify.app/) · [Published downloads](https://github.com/antoniormrzz/electron-local-share/releases) · [Distribution guide](docs/DISTRIBUTION.md) · [Verification report](docs/PARITY.md)

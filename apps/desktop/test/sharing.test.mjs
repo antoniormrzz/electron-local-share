@@ -221,3 +221,47 @@ test('nested lists and direct files respect dotfiles and directory links', async
     assert.equal((await f.fetch(url + '/api/file/linked-folder/index.html')).status, 404);
   }
 });
+
+test('music listings identify the file across renames and reject stale media ranges', async (t) => {
+  const f = await fixture(t);
+  const url = await f.start();
+  const list = async () => (await f.fetch(url + '/api/filelist')).json();
+  for (const ext of [
+    'mp3',
+    'm4a',
+    'aac',
+    'wav',
+    'ogg',
+    'oga',
+    'opus',
+    'flac',
+    'weba',
+    'm3u',
+    'mp4',
+  ]) {
+    await writeFile(path.join(f.folder, 'sample.' + ext), 'fixture');
+  }
+  const files = await list();
+  for (const file of files) {
+    if (file.name.endsWith('.m3u') || file.name.endsWith('.mp4'))
+      assert.equal(file.musicId, undefined);
+    else {
+      assert(file.musicId);
+      assert.match(file.audioType, /^audio\//);
+    }
+  }
+  const original = files.find((f) => f.name === 'sample.mp3');
+  await rename(path.join(f.folder, original.name), path.join(f.folder, 'moved.mp3'));
+  await writeFile(path.join(f.folder, original.name), 'replacement');
+  const latest = await list();
+  assert.equal(latest.find((f) => f.name === 'moved.mp3').musicId, original.musicId);
+  assert.notEqual(latest.find((f) => f.name === original.name).musicId, original.musicId);
+  assert.equal(
+    (
+      await f.fetch(url + '/api/file/' + original.url + '?version=' + original.version, {
+        headers: { range: 'bytes=0-2' },
+      })
+    ).status,
+    409,
+  );
+});

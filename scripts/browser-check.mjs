@@ -162,6 +162,15 @@ try {
   assert.deepEqual(await readdir(folder), ['Listening room', 'New arrival.txt']);
   await checkMusic(page, folder, server);
   if (!resources) await checkSettings(browser);
+  await page.goto(server.pairingUrl);
+  await page.locator('.file').filter({ hasText: 'Music' }).click();
+  await page.locator('.file').filter({ hasText: 'Apple renamed.mp3' }).click();
+  const music = page.getByRole('region', { name: 'Music player' });
+  await music.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+  await server.stop();
+  server = undefined;
+  await music.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('audio').count(), 0);
   console.log('Headless browser check passed.');
 } finally {
   await browser?.close();
