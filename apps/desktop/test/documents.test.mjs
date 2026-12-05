@@ -14,6 +14,7 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
+import { UploadStages } from '../src/main/upload-stage.ts';
 import { startShare } from '../src/main/share.ts';
 import { testDirectory } from '../../../scripts/test-workspace.mjs';
 import { plainText, fileText } from '../../remote/src/document-format.ts';
@@ -30,7 +31,9 @@ async function fixture(t) {
     .get('set-cookie')
     .split(';')[0];
   t.after(async () => {
-    await server.stop();
+    await server.stop().catch((error) => {
+      if (error.code !== 'ERR_SERVER_NOT_RUNNING') throw error;
+    });
     await rm(tmp, { recursive: true, force: true });
   });
   const call = (route, body) =>
@@ -128,4 +131,38 @@ test('text editing preserves BOM, CRLF and mixed separators on unchanged lines',
   for (const s of ['', 'Line', 'A\r\nB\r\n', '\uFEFFA\rB\nC\r\n'])
     assert.equal(fileText(s, plainText(s)), s);
   assert.equal(fileText('\uFEFFA\r\nB\r\n', 'A\nC\n'), '\uFEFFA\r\nC\r\n');
+});
+
+test('simultaneous contenders get one grant; a permission change during staging cancels creation', async (t) => {
+  const { server, call, folder, create, save } = await fixture(t);
+  await writeFile(path.join(folder, 'Notes/a.txt'), 'original');
+  const { version } = await (await call('document/Notes/a.txt')).json();
+  const responses = await Promise.all(
+    [id(), id()].map((tab) => call('document-lease', { relative: 'Notes/a.txt', version, tab })),
+  );
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 423]);
+  const remember = UploadStages.prototype.remember;
+  t.mock.method(UploadStages.prototype, 'remember', function (record) {
+    remember.call(this, record);
+    server.setPolicy({ ...policy, editText: false });
+    server.setPolicy(policy);
+  });
+  assert.equal((await save(create('new.md', 'draft'))).status, 403);
+  assert.deepEqual(await readdir(path.join(folder, 'Notes')), ['a.txt']);
+  assert.deepEqual(await readdir(folder), ['Notes']);
+});
+
+test('stopping a share drains an in-flight document stage without publishing', async (t) => {
+  const { server, folder, create, save } = await fixture(t);
+  const remember = UploadStages.prototype.remember;
+  let stopping;
+  t.mock.method(UploadStages.prototype, 'remember', function (record) {
+    remember.call(this, record);
+    stopping = server.stop();
+  });
+  await save(create('interrupted.md', 'draft')).catch(() => {});
+  assert(stopping);
+  await stopping;
+  assert.deepEqual(await readdir(path.join(folder, 'Notes')), []);
+  assert.deepEqual(await readdir(folder), ['Notes']);
 });

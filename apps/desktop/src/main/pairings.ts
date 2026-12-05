@@ -5,6 +5,13 @@ import path from 'node:path';
 const lifetime = 365 * 24 * 60 * 60 * 1000;
 const token = () => randomBytes(32).toString('base64url');
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+export function sessionCookie(header?: string) {
+  return header
+    ?.split(';')
+    .map((v) => v.trim())
+    .find((v) => v.startsWith('givetron_session='))
+    ?.slice('givetron_session='.length);
+}
 export class Pairings {
   private file: string | undefined;
   private sessions: Record<string, number> = {};
@@ -23,11 +30,7 @@ export class Pairings {
     }
   }
   accepts(header?: string) {
-    const value = header
-      ?.split(';')
-      .map((v) => v.trim())
-      .find((v) => v.startsWith('givetron_session='))
-      ?.slice('givetron_session='.length);
+    const value = sessionCookie(header);
     return (
       !!value &&
       /^[A-Za-z0-9_-]{43}$/.test(value) &&

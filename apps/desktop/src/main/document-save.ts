@@ -63,7 +63,7 @@ async function stageText(stages: UploadStages, bytes: Buffer) {
 }
 export function installDocumentSave(app: Express, c: Options) {
   const receipts = new Map<string, string>();
-  const pending = new Set<string>();
+  const pending = new Map<string, Promise<void>>();
   let generation = 0;
   app.post('/api/document-receipt', express.json({ limit: '1kb' }), (req, res) => {
     if (req.get('origin') !== 'http://' + req.headers.host) {
@@ -86,7 +86,7 @@ export function installDocumentSave(app: Express, c: Options) {
     async (req, res) => {
       const { relative, folderKey, text, version, token, operation } = req.body ?? {};
       const started = generation;
-      let activeKey: string | undefined;
+      let finish: (() => void) | undefined;
       let record: Awaited<ReturnType<typeof stageText>> | undefined;
       try {
         if (
@@ -127,8 +127,15 @@ export function installDocumentSave(app: Express, c: Options) {
         };
         if (!verifiedReceipt()) {
           if (pending.has(key)) throw new SaveError(409, 'This save is already in progress.');
-          pending.add(key);
-          activeKey = key;
+          pending.set(
+            key,
+            new Promise<void>((resolve) => {
+              finish = () => {
+                pending.delete(key);
+                resolve();
+              };
+            }),
+          );
           async function verify() {
             const parent = await c.destination(dir, folderKey);
             const info = version === undefined ? null : await c.entry(relative, version);
@@ -181,8 +188,11 @@ export function installDocumentSave(app: Express, c: Options) {
               : 'The file or folder changed. Your draft is still here.',
         });
       } finally {
-        if (activeKey) pending.delete(activeKey);
-        if (record) c.stages.discard(record);
+        try {
+          if (record) c.stages.discard(record);
+        } finally {
+          finish?.();
+        }
       }
     },
   );
@@ -193,6 +203,7 @@ export function installDocumentSave(app: Express, c: Options) {
     clear() {
       generation++;
       receipts.clear();
+      return Promise.all(pending.values());
     },
   };
 }

@@ -87,9 +87,19 @@ Tap a photo to view it on its own. Swipe, use the on-screen arrows, or press the
 
 Use the download icon to save the displayed image, **Pause slideshow** to stay on it, or **×** or Escape to close. Supported image types include JPEG, PNG, GIF, WebP, AVIF and BMP when your browser can display them.
 
+## Read and edit text documents
+
+Tap a **.txt** or **.md** file to read it. Markdown shows its source text. You can select and copy text, or keep music playing while you read. The viewer opens UTF-8 documents up to **1 MiB (1,048,576 bytes)**. For a larger file or an unsupported encoding, choose **Download**.
+
+Turn on **Settings → Allow text editing** on the desktop to let paired visitors edit and create documents. This switch starts off. In the viewer, tap **Edit** on a document, or tap **New text file** in the destination folder, enter a filename, and choose **.txt** or **.md**.
+
+Tap **Save**, or press **Ctrl+S** or **Command+S**, to write the file and return to reading. A new file first appears in the folder when saved. Choose an unused name. Only one tab can edit a file at a time. Other visitors can read or download the last saved version.
+
+If Wi-Fi drops, keep the tab open. Your unsaved draft stays in its memory. The host releases an abandoned lock after 30 seconds. When the connection returns, editing resumes if the file is unchanged and available. If another visitor is editing, use **Try editing again** after they finish. If the file changed, choose **Save as a copy** or **Reload latest**. You can also copy your draft if editing becomes unavailable. Reloading or closing the tab loses unsaved text.
+
 ## Choose what visitors can change
 
-The desktop **Settings** switches apply to all paired browsers. **Allow uploads**, **Allow new folders**, **Allow rename**, and **Allow delete** each start off. Switch one on or off while sharing and the corresponding controls appear or disappear on connected devices. **Hide dotfiles** starts on and hides files and folders whose names begin with a dot, including `.DS_Store`.
+The desktop **Settings** switches apply to all paired browsers. **Allow uploads**, **Allow new folders**, **Allow text editing**, **Allow rename**, and **Allow delete** each start off. Switch one on or off while sharing and the corresponding controls appear or disappear on connected devices. **Hide dotfiles** starts on and hides files and folders whose names begin with a dot, including `.DS_Store`.
 
 - **Rename a file.** Open its three-dot menu, choose **Rename file**, enter the new filename including its extension, and confirm. Choose an unused name.
 - **Delete a file.** Open its menu, choose **Delete file**, check the name, and confirm. This removes the file from the shared disk. Removing a shortcut removes the link itself.

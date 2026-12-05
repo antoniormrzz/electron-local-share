@@ -58,6 +58,45 @@ export async function checkDocuments(page, folder, server) {
     await ready(page);
     assert.equal(await field(page).inputValue(), '# Edited\n');
     assert.equal(await readFile(dest, 'utf8'), '\uFEFF# Original\r\n');
+    const sibling = await page.context().newPage();
+    await sibling.goto(url);
+    await open(sibling, 'Example.md');
+    await sibling.getByText('Someone is editing this file.').waitFor();
+    assert.equal(await btn(sibling, 'Edit').count(), 0);
+    await sibling.close();
+
+    // Hold the reconnect probe until the real server clock expires the 30-second lease.
+    let resumeNetwork;
+    const gate = new Promise((resolve) => {
+      resumeNetwork = resolve;
+    });
+    await page.route(
+      '**/api/status',
+      async (route) => {
+        await gate;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    try {
+      await page.evaluate(() => window.documentEvents.close());
+      await btn(peer, 'Edit').waitFor({ timeout: 42000 });
+      await btn(peer, 'Edit').click();
+      await ready(peer);
+    } finally {
+      resumeNetwork();
+    }
+    await page.getByText('Someone is editing this file.', { exact: true }).waitFor();
+    assert(await btn(page, 'Save').isDisabled());
+    assert.equal(await field(page).inputValue(), '# Edited\n');
+    await btn(peer, 'Discard').click();
+    await btn(page, 'Try editing again').click();
+    await ready(page);
+
+    const prompt = page.waitForEvent('dialog');
+    await page.evaluate(() => history.back());
+    await (await prompt).dismiss();
+    assert.equal(await field(page).inputValue(), '# Edited\n');
     // Drop the response after the server committed it.
     await page.route(
       '**/api/document-save',

@@ -1,5 +1,13 @@
 # Givetron verification
 
+## Plain-text documents
+
+All 48 automated desktop tests passed on macOS. Fixture tests covered UTF-8 validation, exact byte limits, BOM and line endings, permission preservation, stale revisions, duplicate filenames, links and hard links, swapped folders, simultaneous edit requests, and permission changes or Stop during a staged save.
+
+Headless Chrome checked two paired browsers and a second tab in the same browser. A live 30-second expiry allowed a second editor to take over while the first was disconnected. On return, the first tab kept its draft, waited for the other editor to release the file, and resumed editing. The suite also checked dirty Back navigation, a lost success response, saving an external-change conflict as a copy, creating an empty file, phone-width light and dark views, and music continuing under the reader.
+
+Physical iPhone and Android keyboard layout and native Windows and Linux document saves still need device checks.
+
 ## Video resume and subtitle timing
 
 All 40 automated desktop tests passed on macOS. Headless Chrome resumed a generated video after closing the player, reloading the viewer, and restarting sharing at the same address. The checks covered a second browser with storage disabled, the unlocked resume prompt, starting over, completion, and replacement of the video under its original name.

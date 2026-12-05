@@ -211,7 +211,9 @@ export default function TextDocument({ target, connection, close }: Props) {
     setAttempt((n) => n + 1);
   }
   const message = !connected
-    ? 'Reconnecting · Draft kept in this tab'
+    ? writing
+      ? 'Reconnecting · Draft kept in this tab'
+      : 'Reconnecting to the desktop…'
     : !allowed && writing
       ? 'Editing was turned off. You can copy or discard your draft.'
       : mismatch

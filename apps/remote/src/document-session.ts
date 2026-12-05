@@ -61,8 +61,12 @@ export function useDocumentSession(
   useEffect(() => {
     if (!session || connection.status !== 'Connected' || !connection.policy.editText) return;
     let disposed = false;
+    let renewing = false;
     let timer: ReturnType<typeof setTimeout>;
     async function renew() {
+      if (renewing || disposed) return;
+      renewing = true;
+      clearTimeout(timer);
       try {
         const { token } = await documentPost('lease', session!);
         if (disposed) {
@@ -78,10 +82,17 @@ export function useDocumentSession(
         setGrant(null);
         setFailure(err instanceof Error ? err.message : 'Could not reach the desktop.');
         if (!(err instanceof DocumentRequestError)) timer = setTimeout(renew, 1500);
+      } finally {
+        renewing = false;
       }
     }
+    const foreground = () => {
+      if (!document.hidden) void renew();
+    };
+    document.addEventListener('visibilitychange', foreground);
     void renew();
     return () => {
+      document.removeEventListener('visibilitychange', foreground);
       disposed = true;
       clearTimeout(timer);
     };

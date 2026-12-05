@@ -1,6 +1,6 @@
 import { installDocumentSave } from './document-save.ts';
 import { DocumentLeases } from './document-leases.ts';
-import { Pairings, newInvite } from './pairings.ts';
+import { Pairings, newInvite, sessionCookie } from './pairings.ts';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { installUploads, type UploadOptions } from './uploads.ts';
@@ -407,8 +407,7 @@ export async function startShare(
       throw new Error();
     return info;
   }
-  const docOwner = (req: Request) =>
-    /(?:^|;\s*)givetron_session=([^;]+)/.exec(req.headers.cookie ?? '')?.[1] ?? '';
+  const docOwner = (req: Request) => sessionCookie(req.headers.cookie) ?? '';
   app.post('/api/document-lease', express.json({ limit: '8kb' }), async (req, res) => {
     if (!mayWrite(req, 'editText')) {
       res.sendStatus(403);
@@ -873,7 +872,7 @@ export async function startShare(
     },
     async stop() {
       stopped = true;
-      documentSaves.clear();
+      const saving = documentSaves.clear();
       documents.clear();
       const closing = new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
@@ -882,7 +881,7 @@ export async function startShare(
       clearTimeout(lockNotice);
       disconnect();
       live.close();
-      await Promise.all([closing, closeWatch(), uploads.reset()]);
+      await Promise.all([closing, closeWatch(), uploads.reset(), saving]);
     },
   };
 }

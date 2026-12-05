@@ -211,6 +211,17 @@ try {
   await page.locator('.file').filter({ hasText: 'Apple renamed.mp3' }).click();
   const music = page.getByRole('region', { name: 'Music player' });
   await music.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+  await writeFile(path.join(folder, 'Music', 'Lyrics.md'), 'Verse one');
+  await page.locator('.file').filter({ hasText: 'Lyrics.md' }).click();
+  await page.getByText('Verse one', { exact: true }).waitFor();
+  assert.equal(
+    await page
+      .locator('audio')
+      .first()
+      .evaluate((element) => element.paused),
+    false,
+  );
+  await page.getByRole('button', { name: 'Close document' }).click();
   const captionsPage = await browser.newPage();
   await captionsPage.goto(server.url + '/files?dir=Captions');
   await captionsPage.locator('.file').filter({ hasText: 'Film.webm' }).click();

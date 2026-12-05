@@ -18,7 +18,16 @@ import './styles.css';
 export default function Browser() {
   const connection = useConnection();
   const [documentTarget, openDocument] = useState<DocumentTarget | null>(null);
-  if (connection.status === 'Pair again' && documentTarget) openDocument(null);
+  if (
+    documentTarget &&
+    (connection.status === 'Pair again' ||
+      (connection.status === 'Connected' &&
+        connection.policy.hideDotfiles &&
+        (documentTarget.file?.relative ?? documentTarget.dir)
+          .split('/')
+          .some((part) => part.startsWith('.'))))
+  )
+    openDocument(null);
   const readDir = () => new URLSearchParams(location.search).get('dir') ?? '';
   const [dir, setDir] = useState(readDir);
   useEffect(() => {
