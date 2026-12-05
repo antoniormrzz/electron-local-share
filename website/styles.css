@@ -20,6 +20,11 @@
 * {
   box-sizing: border-box;
 }
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
 body,
 h1,
 h2,
@@ -389,7 +394,7 @@ footer > span {
 }
 .intro {
   display: grid;
-  grid-template-columns: 1.2fr 0.8fr;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
   align-items: end;
   gap: clamp(1.5rem, 5vw, 5rem);
   margin: 0 0 2.4rem;
@@ -435,16 +440,13 @@ footer > span {
   margin: 1rem 0 0;
 }
 .cinema figure {
+  min-width: 0;
   background: #141810;
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
 }
 .cinema img {
   width: 100%;
-  height: auto;
-  flex: 1;
-  min-height: 0;
+  aspect-ratio: 16 / 9;
+  max-height: 24rem;
   object-fit: cover;
 }
 .cinema figcaption {
@@ -473,6 +475,7 @@ footer > span {
 .birthday {
   width: 100%;
   aspect-ratio: 1.85;
+  max-height: 19rem;
   display: block;
 }
 .birthday {
@@ -547,7 +550,7 @@ footer > span {
   }
 }
 .notes {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .note-art {
   align-self: stretch;
@@ -567,7 +570,7 @@ footer > span {
 }
 .electremote {
   display: grid;
-  grid-template-columns: 1.4fr 0.65fr;
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 15rem);
   gap: clamp(1rem, 6vw, 6rem);
   align-items: center;
   overflow: hidden;
@@ -595,12 +598,11 @@ footer > span {
   margin-top: 1.5rem;
 }
 .remote-screen {
-  position: absolute;
-  top: 18%;
-  right: 8%;
-  width: min(25%, 238px);
-  height: auto;
-  transform: rotate(6deg);
+  width: min(100%, 13rem);
+  height: clamp(12rem, 20vw, 16rem);
+  object-fit: cover;
+  object-position: center 48%;
+  justify-self: center;
   border: 4px solid #22291e;
   border-radius: 15px;
   box-shadow: 0 1rem 1.8rem #22291e40;
@@ -672,8 +674,8 @@ summary:focus-visible {
   .intro {
     gap: 1rem;
   }
-  .cinema img {
-    aspect-ratio: 16/9;
+  .cinema figure {
+    width: 100%;
   }
   .sleeve {
     font-size: clamp(1.4rem, 4vw, 2rem);
@@ -688,18 +690,10 @@ summary:focus-visible {
   .sleeve {
     font-size: clamp(1.6rem, 8vw, 3rem);
   }
-  .electremote {
-    padding-bottom: 0;
-  }
   .remote-screen {
-    position: static;
-    width: 62%;
+    width: min(100%, 14rem);
     height: 9rem;
     object-fit: cover;
     object-position: center 55%;
-    justify-self: center;
-    border-bottom: 0;
-    border-radius: 12px 12px 0 0;
-    transform: none;
   }
 }
