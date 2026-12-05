@@ -51,8 +51,19 @@ static int copy_security(HANDLE from, HANDLE to) {
     PSECURITY_DESCRIPTOR sd = malloc(size);
     SECURITY_DESCRIPTOR_CONTROL control;
     DWORD revision;
-    if (!sd || !GetKernelObjectSecurity(from, flags, sd, size, &size) ||
-        !GetSecurityDescriptorControl(sd, &control, &revision)) return 0;
+    if (!sd) return 0;
+    if (!GetKernelObjectSecurity(from, flags, sd, size, &size) ||
+        !GetSecurityDescriptorControl(sd, &control, &revision)) {
+        free(sd);
+        return 0;
+    }
+    // When setting a descriptor, Windows requires both inheritance bits to
+    // preserve the automatic-inheritance marker reported by the original file.
+    if ((control & SE_DACL_AUTO_INHERITED) &&
+        !SetSecurityDescriptorControl(sd, SE_DACL_AUTO_INHERIT_REQ, SE_DACL_AUTO_INHERIT_REQ)) {
+        free(sd);
+        return 0;
+    }
     if (control & SE_DACL_PROTECTED) flags |= PROTECTED_DACL_SECURITY_INFORMATION;
     BOOL ok = SetKernelObjectSecurity(to, flags, sd);
     free(sd);
