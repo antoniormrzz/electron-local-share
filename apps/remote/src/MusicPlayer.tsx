@@ -14,6 +14,7 @@ export default function MusicPlayer({
   initial,
   dir,
   revision,
+  hideDotfiles,
   playable,
   close,
 }: {
@@ -21,6 +22,7 @@ export default function MusicPlayer({
   initial: Song[];
   dir: string;
   revision: number;
+  hideDotfiles: boolean;
   playable: (f: SharedFile) => f is Song;
   close: () => void;
 }) {
@@ -36,6 +38,12 @@ export default function MusicPlayer({
   }, [session, files, phase, playable]);
   const playing = session.status === 'playing';
   const queue = session.queue;
+  const hidden =
+    hideDotfiles && queue.current.relative.split('/').some((name) => name.startsWith('.'));
+  useEffect(() => {
+    if (hidden) close();
+  }, [hidden, close]);
+  if (hidden) return null;
   return (
     <section className="music-player" aria-label="Music player">
       <div hidden ref={host} />

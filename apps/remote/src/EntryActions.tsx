@@ -4,7 +4,15 @@ import { portableName, type SharedFile, type ViewerPolicy } from '@givetron/prot
 
 type Action = 'rename' | 'delete';
 
-export default function EntryActions({ file, policy }: { file: SharedFile; policy: ViewerPolicy }) {
+export default function EntryActions({
+  file,
+  policy,
+  recheck,
+}: {
+  file: SharedFile;
+  policy: ViewerPolicy;
+  recheck: () => Promise<void>;
+}) {
   const [open, setOpen] = useState(false);
   const [above, setAbove] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
@@ -103,6 +111,7 @@ export default function EntryActions({ file, policy }: { file: SharedFile; polic
       )}
       {action && policy[action] && (
         <EditDialog
+          recheck={recheck}
           file={file}
           action={action}
           done={() => {
@@ -116,6 +125,7 @@ export default function EntryActions({ file, policy }: { file: SharedFile; polic
 }
 
 function EditDialog({
+  recheck,
   file,
   action,
   done,
@@ -123,6 +133,7 @@ function EditDialog({
   file: SharedFile;
   action: Action;
   done: () => void;
+  recheck: () => Promise<void>;
 }) {
   const renaming = action === 'rename';
   const label = renaming ? 'Rename' : 'Delete';
@@ -152,7 +163,8 @@ function EditDialog({
         }),
       });
       if (response.status === 423) {
-        setError('File in use. Try again when it is free.');
+        setError('');
+        await recheck();
         return;
       }
       if (!response.ok)

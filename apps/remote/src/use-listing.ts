@@ -4,16 +4,13 @@ export function useListing(dir: string, revision: number) {
   const [files, setFiles] = useState<SharedFile[]>([]);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
-  const reload = useRef<() => void>(() => {});
+  const reload = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     const controller = new AbortController();
-    let reading = false;
+    let pending: Promise<void> | undefined;
     let dirty = false;
     // Coalesce events during a slow listing and fetch once more afterwards.
-    async function load() {
-      dirty = true;
-      if (reading) return;
-      reading = true;
+    async function read() {
       while (dirty && !controller.signal.aborted) {
         dirty = false;
         try {
@@ -30,9 +27,14 @@ export function useListing(dir: string, revision: number) {
           if (!controller.signal.aborted) setPhase('error');
         }
       }
-      reading = false;
     }
-    reload.current = load;
+    reload.current = () => {
+      dirty = true;
+      pending ??= read().finally(() => {
+        pending = undefined;
+      });
+      return pending;
+    };
     return () => controller.abort();
   }, [dir]);
   useEffect(() => {
@@ -42,5 +44,5 @@ export function useListing(dir: string, revision: number) {
     setPhase('loading');
     setAttempt((n) => n + 1);
   }
-  return { files, phase, retry };
+  return { files, phase, retry, recheck: () => reload.current() };
 }

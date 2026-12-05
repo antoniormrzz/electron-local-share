@@ -14,6 +14,7 @@ export class MusicQueue {
   shuffle = false;
   private order: string[] = [];
   private history: string[] = [];
+  private nextCycle: string[] = [];
   private visited = new Set<string>();
   private failed = new Set<string>();
   private removedAt = 0;
@@ -34,21 +35,30 @@ export class MusicQueue {
   update(tracks: Song[]) {
     const index = this.tracks.findIndex((f) => f.musicId === this.current.musicId);
     if (index >= 0) this.removedAt = index;
+    const sameEntry = tracks.find((f) => f.musicId === this.current.musicId);
+    if (!sameEntry) {
+      const replacement = tracks.find(
+        (f) => f.relative !== undefined && f.relative === this.current.relative,
+      );
+      if (replacement) this.failed.add(replacement.musicId);
+    }
     this.tracks = tracks;
     this.current = tracks.find((f) => f.musicId === this.current.musicId) ?? this.current;
     const ids = new Set(tracks.map((f) => f.musicId));
     this.order = this.order.filter((id) => ids.has(id));
-    if (this.shuffle)
-      this.order.push(
-        ...this.shuffled(
-          [...ids].filter((id) => !this.order.includes(id) && !this.visited.has(id)),
-        ),
-      );
+    this.nextCycle = this.nextCycle.filter((id) => ids.has(id));
+    if (this.shuffle) {
+      const scheduled = new Set([...this.visited, ...this.order]);
+      const added = this.shuffled([...ids].filter((id) => !scheduled.has(id)));
+      this.order.push(...added);
+      if (added.length) this.nextCycle = [];
+    }
   }
   toggleShuffle() {
     this.shuffle = !this.shuffle;
     this.visited = new Set([this.current.musicId]);
     this.order = [];
+    this.nextCycle = [];
     this.update(this.tracks);
   }
   cycleRepeat() {
@@ -65,27 +75,41 @@ export class MusicQueue {
     if (!available.length) return;
     const current = available.find((f) => f.musicId === this.current.musicId);
     if (automatic && this.repeat === 'one' && current) return current;
+    const wrap = this.repeat === 'all' || (!automatic && this.repeat === 'one');
     if (this.shuffle) {
-      this.order = this.order.filter((id) => available.some((f) => f.musicId === id));
-      if (!this.order.length && this.repeat === 'all') {
-        this.order = this.shuffled(available.map((f) => f.musicId));
-        if (this.order.length > 1 && this.order[0] === this.current.musicId)
-          this.order.push(this.order.shift()!);
+      const eligible = new Set(available.map((f) => f.musicId));
+      this.order = this.order.filter((id) => eligible.has(id));
+      this.nextCycle = this.nextCycle.filter((id) => eligible.has(id));
+      if (this.order.length) return available.find((f) => f.musicId === this.order[0]);
+      if (!wrap) return;
+      if (!this.nextCycle.length) {
+        this.nextCycle = this.shuffled([...eligible]);
+        if (this.nextCycle.length > 1 && this.nextCycle[0] === this.current.musicId)
+          this.nextCycle.push(this.nextCycle.shift()!);
       }
-      return available.find((f) => f.musicId === this.order[0]);
+      return available.find((f) => f.musicId === this.nextCycle[0]);
     }
     const pos = this.tracks.findIndex((f) => f.musicId === this.current.musicId);
     const after = this.tracks
       .slice(pos < 0 ? this.removedAt : pos + 1)
       .find((f) => !this.failed.has(f.musicId));
-    return after ?? (this.repeat === 'all' ? available[0] : undefined);
+    return after ?? (wrap ? available[0] : undefined);
   }
   advance(auto: boolean) {
     const next = this.peek(auto);
     if (!next) return false;
     if (next.musicId !== this.current.musicId) this.history.push(this.current.musicId);
+    if (
+      this.shuffle &&
+      !(auto && this.repeat === 'one') &&
+      !this.order.length &&
+      this.nextCycle.length
+    ) {
+      this.order = this.nextCycle;
+      this.nextCycle = [];
+      this.visited.clear();
+    }
     if (this.shuffle && this.order[0] === next.musicId) {
-      if (this.visited.has(next.musicId)) this.visited.clear();
       this.order.shift();
     }
     this.visited.add(next.musicId);
@@ -100,8 +124,21 @@ export class MusicQueue {
         if (this.shuffle) {
           this.order = this.order.filter((k) => k !== prev.musicId && k !== this.current.musicId);
           this.order.unshift(this.current.musicId);
+          this.visited.delete(this.current.musicId);
+          this.nextCycle = [];
         }
         this.current = prev;
+        return true;
+      }
+    }
+    if (!this.shuffle) {
+      const pos = this.tracks.findIndex((f) => f.musicId === this.current.musicId);
+      const prior = this.tracks
+        .slice(0, Math.max(0, pos))
+        .reverse()
+        .find((f) => !this.failed.has(f.musicId));
+      if (prior) {
+        this.current = prior;
         return true;
       }
     }

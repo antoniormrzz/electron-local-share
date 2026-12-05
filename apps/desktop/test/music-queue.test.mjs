@@ -51,3 +51,37 @@ test('shuffle visits each song once, preserves history and skips failed entries'
   one.markFailed();
   assert(!one.advance(true));
 });
+test('preparing a shuffle wrap does not consume it or accidentally enable repeat', () => {
+  const q = new MusicQueue(songs[0], songs, () => 0.6);
+  q.toggleShuffle();
+  while (q.advance(false)) {}
+  q.cycleRepeat();
+  const expected = q.peek(true);
+  assert(expected);
+  assert.equal(q.peek(true), expected);
+  q.cycleRepeat();
+  q.cycleRepeat();
+  assert(!q.advance(true));
+  q.cycleRepeat();
+  assert(q.advance(true));
+  assert.equal(q.current, expected);
+  const cycle = [q.current.musicId];
+  for (let i = 1; i < songs.length; i++) {
+    q.advance(true);
+    cycle.push(q.current.musicId);
+  }
+  assert.equal(new Set(cycle).size, 3);
+});
+test('failed files and replacements cannot cause automatic retry loops or take over the current filename', () => {
+  const originals = songs.map((f) => ({ ...f, relative: f.name + '.mp3' }));
+  const q = new MusicQueue(originals[0], originals);
+  const replacement = { ...originals[0], musicId: 'different' };
+  q.update([replacement, ...originals.slice(1)]);
+  assert(q.advance(true));
+  assert.equal(q.current.musicId, 'Orange');
+  q.cycleRepeat();
+  q.markFailed();
+  assert(q.advance(false));
+  q.markFailed();
+  assert(!q.advance(false));
+});

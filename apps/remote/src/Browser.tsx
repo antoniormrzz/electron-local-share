@@ -110,6 +110,7 @@ function Workspace(props: ViewProps) {
           initial={music.tracks}
           dir={music.dir}
           revision={props.revision}
+          hideDotfiles={props.policy.hideDotfiles}
           playable={playable}
           close={() => setMusic(null)}
         />
@@ -129,7 +130,7 @@ function FileViewer({
   stopMusic: () => void;
 }) {
   const [video, setVideo] = useState<SharedFile | null>(null);
-  const { files, phase, retry } = useListing(dir, revision);
+  const { files, phase, retry, recheck } = useListing(dir, revision);
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
   useEffect(() => {
@@ -241,6 +242,7 @@ function FileViewer({
                   <EntryActions
                     key={file.version + policy.rename + policy.delete}
                     file={file}
+                    recheck={recheck}
                     policy={policy}
                   />
                 )}
