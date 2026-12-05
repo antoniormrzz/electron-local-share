@@ -725,6 +725,83 @@ footer svg {
   padding: 18px clamp(14px, 4vw, 32px);
   min-height: 32dvh;
 }
+.markdown-page {
+  font: inherit;
+  line-height: 1.65;
+  white-space: normal;
+  min-width: 0;
+}
+.markdown-page > :first-child {
+  margin-top: 0;
+}
+.markdown-page > :last-child {
+  margin-bottom: 0;
+}
+.markdown-page :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.35em 0 0.45em;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.markdown-page h1 {
+  font-size: 1.85rem;
+}
+.markdown-page h2 {
+  font-size: 1.45rem;
+}
+.markdown-page ul,
+.markdown-page ol {
+  padding-inline-start: 1.5em;
+  margin: 0.65em 0;
+  border: 0;
+}
+.markdown-page ul {
+  list-style: disc;
+}
+.markdown-page li {
+  display: list-item;
+  border: 0;
+  padding: 0;
+}
+.markdown-page .task-list-item {
+  list-style: none;
+}
+.markdown-page input[type='checkbox'] {
+  width: auto;
+  padding: 0;
+}
+.markdown-page blockquote {
+  border-inline-start: 3px solid var(--rule);
+  padding-inline-start: 1em;
+  margin-inline: 0;
+  color: var(--muted);
+}
+.markdown-page code {
+  font:
+    0.9em/1.55 ui-monospace,
+    monospace;
+  background: var(--soft);
+}
+.markdown-page pre {
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 0.75em;
+}
+.markdown-page pre,
+.document-table {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.markdown-page table {
+  border-collapse: collapse;
+}
+.markdown-page th,
+.markdown-page td {
+  border: 1px solid var(--rule);
+  padding: 0.35em 0.65em;
+}
+.markdown-page a {
+  color: var(--focus);
+}
 .document-sheet > p {
   margin: 12px 16px;
 }

@@ -89,7 +89,7 @@ Use the download icon to save the displayed image, **Pause slideshow** to stay o
 
 ## Read and edit text documents
 
-Tap a **.txt** or **.md** file to read it. Markdown shows its source text. You can select and copy text, or keep music playing while you read. The viewer opens UTF-8 documents up to **1 MiB (1,048,576 bytes)**. For a larger file or an unsupported encoding, choose **Download**.
+Tap a **.txt** or **.md** file to read it. Markdown opens with formatted headings, lists, tables, and code. Tap **Edit** to work with its plain-text source. Images show their descriptions, and web links open only when tapped. You can select and copy text, or keep music playing while you read. The viewer opens UTF-8 documents up to **1 MiB (1,048,576 bytes)**. For a larger file or an unsupported encoding, choose **Download**.
 
 Turn on **Settings → Allow text editing** on the desktop to let paired visitors edit and create documents. This switch starts off. In the viewer, tap **Edit** on a document, or tap **New text file** in the destination folder, enter a filename, and choose **.txt** or **.md**.
 

@@ -1,4 +1,13 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { documentLimit, portableName, type SharedFile } from '@givetron/protocol';
 import type { useConnection } from './use-connection';
 import Icon from './Icon';
@@ -9,6 +18,25 @@ import {
   useDocumentSession,
 } from './document-session';
 import { fileText, plainText } from './document-format';
+
+const MarkdownPage = lazy(() => import('./MarkdownPage'));
+
+// Keep the source readable if a parser or lazy chunk fails.
+class DocumentPreview extends Component<{ text: string }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render() {
+    const source = <pre className="document-page">{this.props.text}</pre>;
+    if (this.state.failed) return source;
+    return (
+      <Suspense fallback={source}>
+        <MarkdownPage text={this.props.text} />
+      </Suspense>
+    );
+  }
+}
 
 export type DocumentTarget = { file?: SharedFile; dir: string; folderKey: string };
 type DocumentData = { text: string; version: string; editable: boolean; editing: boolean };
@@ -295,7 +323,11 @@ export default function TextDocument({ target, connection, close }: Props) {
           </a>
         </p>
       ) : data ? (
-        <pre className="document-page">{plainText(data.text)}</pre>
+        name.toLowerCase().endsWith('.md') ? (
+          <DocumentPreview key={data.version} text={plainText(data.text)} />
+        ) : (
+          <pre className="document-page">{plainText(data.text)}</pre>
+        )
       ) : (
         <p role="status">Opening…</p>
       )}
