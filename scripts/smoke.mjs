@@ -87,7 +87,9 @@ try {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, share);
   await owner.getByRole('button', { name: 'Choose folder' }).click();
-  await owner.getByRole('switch', { name: 'Allow text editing' }).check();
+  // The controlled switch reflects the preference after its IPC save finishes.
+  await owner.getByRole('switch', { name: 'Allow text editing' }).click();
+  await owner.getByRole('switch', { name: 'Allow text editing', checked: true }).waitFor();
   await owner.getByRole('button', { name: 'Save connection settings' }).click();
   assert(await owner.getByRole('switch', { name: 'Allow text editing' }).isChecked());
   await owner.getByRole('button', { name: 'Back', exact: true }).click();

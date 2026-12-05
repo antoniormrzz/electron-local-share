@@ -21,8 +21,8 @@ case "$(basename "$image")" in
   "Givetron-$version-x64.dmg") arch=x86_64 ;;
   *) echo "Unexpected DMG filename" >&2; exit 1 ;;
 esac
-lipo -verify_arch "$arch" "$binary"
-lipo -verify_arch "$arch" "$resources/givetron-edit"
+lipo "$binary" -verify_arch "$arch"
+lipo "$resources/givetron-edit" -verify_arch "$arch"
 if [[ ${2:-} == --headless ]]; then
   GIVETRON_PACKAGED_RESOURCES="$app/Contents/Resources" node scripts/browser-check.mjs
 else
