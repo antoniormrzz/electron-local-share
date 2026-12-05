@@ -307,7 +307,12 @@ export async function startShare(
       if (Number(folderInfo.ino) !== parent.info.ino || typeof relative !== 'string')
         throw new Error();
       res.set('X-Givetron-Folder', folderKey(relative, folderInfo));
-      files.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
+      files.sort((a, b) => {
+        if (a.kind === 'folder' && b.kind === 'folder') return a.name.localeCompare(b.name);
+        if (a.kind === 'folder') return -1;
+        if (b.kind === 'folder') return 1;
+        return b.mtime - a.mtime || a.name.localeCompare(b.name);
+      });
       res.json(
         files
           .filter((file) => visible(file.name))

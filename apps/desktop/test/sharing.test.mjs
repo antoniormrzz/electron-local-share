@@ -44,14 +44,17 @@ test('flat sorted listing, literal encoded names, search, range and explicit dow
   assert.deepEqual(await (await f.fetch(url + '/api/filelist')).json(), []);
   const name = 'Notes %20 + café #.txt';
   await mkdir(path.join(f.folder, 'A folder'));
+  await mkdir(path.join(f.folder, 'Z folder'));
+  await utimes(path.join(f.folder, 'A folder'), 2, 2);
+  await utimes(path.join(f.folder, 'Z folder'), 3, 3);
   await writeFile(path.join(f.folder, 'older.html'), '<title>notes</title>');
   await utimes(path.join(f.folder, 'older.html'), 1, 1);
   const bytes = Buffer.from('A recorded note.');
   await writeFile(path.join(f.folder, name), bytes);
   const list = await (await f.fetch(url + '/api/filelist')).json();
   assert.deepEqual(
-    list.filter((f) => f.kind === 'file').map((f) => f.name),
-    [name, 'older.html'],
+    list.map((f) => f.name),
+    ['A folder', 'Z folder', name, 'older.html'],
   );
   const item = list.find((f) => f.name === name);
   assert.deepEqual(searchFiles(list, 'NOtEs'), [item]);
