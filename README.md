@@ -1,6 +1,6 @@
 # Givetron
 
-Share a folder from a Mac, Windows PC, or Linux computer with people on the same local network. Scan a QR code to watch a video with subtitles, listen to a folder of music, browse photos, or exchange files. Visitors use their own browser. The desktop app serves the files directly.
+Share a folder from a Mac, Windows PC, or Linux computer with people on the same local network. Scan a QR code to watch a video with subtitles, play a folder as a playlist, browse photos, or exchange files. Everything travels directly from one device to the other, so sharing works entirely offline.
 
 [Product website](https://givetron.netlify.app/) · [Illustrated user guide](https://givetron.netlify.app/guide.html) · [Published downloads](https://github.com/antoniormrzz/electron-local-share/releases) · [Distribution guide](docs/DISTRIBUTION.md) · [Verification report](docs/PARITY.md)
 
@@ -61,17 +61,7 @@ Choose a subtitle track, then reopen **Subtitles** below the video. If the words
 
 This browser remembers each adjustment for that video and track, including a private subtitle you select again. A different language has its own timing. You can return to fullscreen after adjusting. The original subtitle file stays unchanged.
 
-### Write or troubleshoot a subtitle
-
-Save the captions in a text file with a name ending in `.srt`. Here is a complete first cue for `Night Train.en.srt`. It appears from one to four seconds into the video.
-
-```text
-1
-00:00:01,000 --> 00:00:04,000
-The train leaves at dawn.
-```
-
-Leave a blank line between cues and number the next one `2`. For a translation, copy the file, keep the numbers and times, and translate the caption lines. For example, the same cue in `Night Train.es.srt` could read “El tren sale al amanecer.”
+### If subtitles are missing
 
 If a language is missing from **Subtitles**, check the folder, spelling, and true extension, especially `.srt.txt`. If a listed track shows no text, select it and seek to a cue’s time. Keep each subtitle file under about **4 MB**.
 

@@ -424,7 +424,7 @@ footer > span {
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   align-items: center;
 }
-.story > div:not(.note-art),
+.notes > div:first-child,
 .panel-copy {
   padding: clamp(1.35rem, 3vw, 2.9rem);
 }
@@ -440,18 +440,21 @@ footer > span {
   margin: 1rem 0 0;
 }
 .cinema figure {
-  min-width: 0;
-  background: #141810;
+  position: relative;
 }
 .cinema img {
   width: 100%;
-  aspect-ratio: 16 / 9;
-  max-height: 24rem;
+  height: auto;
   object-fit: cover;
 }
 .cinema figcaption {
-  padding: 0.55rem 1rem;
-  color: var(--muted);
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  background: #141810ed;
+  color: var(--ink);
+  border-top-left-radius: 6px;
+  padding: 0.3rem 0.6rem;
   font-size: 0.8rem;
 }
 .story-link {
@@ -471,7 +474,7 @@ footer > span {
   gap: clamp(1rem, 2vw, 2rem);
   margin: clamp(1rem, 2vw, 2rem) 0;
 }
-.record-art,
+.cinema img,
 .birthday {
   width: 100%;
   aspect-ratio: 1.85;
@@ -483,6 +486,8 @@ footer > span {
   object-fit: cover;
 }
 .record-art {
+  align-self: stretch;
+  min-height: clamp(15rem, 25vw, 21rem);
   background: #b4bb80;
   position: relative;
   isolation: isolate;
@@ -544,8 +549,8 @@ footer > span {
   .vinyl {
     transition: transform 1s ease;
   }
-  .feature-panel:hover .vinyl,
-  .feature-panel:focus-within .vinyl {
+  .music:hover .vinyl,
+  .music:focus-within .vinyl {
     transform: translateX(6%) rotate(32deg);
   }
 }
@@ -668,14 +673,16 @@ summary:focus-visible {
 }
 @media (max-width: 780px) {
   .intro,
-  .cinema {
+  .music {
     grid-template-columns: 1fr;
   }
   .intro {
     gap: 1rem;
   }
-  .cinema figure {
-    width: 100%;
+  .record-art {
+    min-height: 0;
+    aspect-ratio: 1.85;
+    max-height: 19rem;
   }
   .sleeve {
     font-size: clamp(1.4rem, 4vw, 2rem);
