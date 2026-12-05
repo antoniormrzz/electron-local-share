@@ -1,3 +1,4 @@
+import { installDocumentSave } from './document-save.ts';
 import { DocumentLeases } from './document-leases.ts';
 import { Pairings, newInvite } from './pairings.ts';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
@@ -446,9 +447,20 @@ export async function startShare(
     documents.release(docOwner(req), req.body?.token);
     res.sendStatus(204);
   });
+  const stages = new UploadStages(root, rootId.dev, rootId.ino, editHelper, uploadOptions.profile);
+  const documentSaves = installDocumentSave(app, {
+    stages,
+    leases: documents,
+    owner: docOwner,
+    authorized: (req) => mayWrite(req, 'editText'),
+    visible,
+    entry: documentEntry,
+    destination,
+    changed,
+  });
   const uploads = installUploads(app, {
     ...uploadOptions,
-    stages: new UploadStages(root, rootId.dev, rootId.ino, editHelper, uploadOptions.profile),
+    stages,
     authorize: (req) => mayWrite(req, 'upload'),
     visible,
     destination,
@@ -840,6 +852,7 @@ export async function startShare(
   return {
     url: origin,
     setPolicy(next: ViewerPolicy) {
+      if (policy.editText && !next.editText) documentSaves.revoke();
       if (policy.upload && !next.upload) void uploads.reset();
       policy = { ...next };
       documents.clear((relative) => !!policy.editText && relative.split('/').every(visible));
@@ -850,6 +863,7 @@ export async function startShare(
       return origin + '/?token=' + invite;
     },
     reset() {
+      documentSaves.clear();
       documents.clear();
       void uploads.reset();
       pairings.reset();
@@ -859,6 +873,7 @@ export async function startShare(
     },
     async stop() {
       stopped = true;
+      documentSaves.clear();
       documents.clear();
       const closing = new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));

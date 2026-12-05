@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile, rm, copyFile, readdir, rename, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { checkDocuments } from './check-documents.mjs';
 import { checkUploads } from './check-uploads.mjs';
 import { checkImages } from './check-images.mjs';
 import { checkResume } from './check-resume.mjs';
@@ -200,6 +201,7 @@ try {
   await crumbs.waitFor({ state: 'hidden' });
   await checkImages(page, folder, server);
   await checkUploads(page, folder, server);
+  await checkDocuments(page, folder, server);
   await checkResume(page, folder, server);
   await checkSubtitles(page, folder, server);
   await checkMusic(page, folder, server);

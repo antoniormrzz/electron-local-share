@@ -1,4 +1,5 @@
 const paths = {
+  newText: 'M5 3h9l5 5v5M14 3v5h5M5 3v18h7M8 12h5m4 3v7m-3.5-3.5h7',
   upload: 'M12 16V3m-5 5 5-5 5 5M4 16v4h16v-4',
   folder: 'M3 6h6l3 3h9v11H3z',
   folderPlus: 'M3 7V5h6l3 3h9v12H3zM12 11v6m-3-3h6',

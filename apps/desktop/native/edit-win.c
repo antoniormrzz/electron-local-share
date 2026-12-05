@@ -12,6 +12,7 @@
 #define FILE_OPEN_REPARSE_POINT 0x00200000
 #endif
 #pragma comment(lib, "ntdll.lib")
+#pragma comment(lib, "advapi32.lib")
 #include <stdlib.h>
 #include <wchar.h>
 
@@ -21,7 +22,7 @@ static int part_ok(const wchar_t *p) {
 }
 
 // NtOpenFile resolves one component relative to the locked parent handle.
-static HANDLE lock_child(HANDLE parent, wchar_t *name, DWORD access, BY_HANDLE_FILE_INFORMATION *info) {
+static HANDLE open_child(HANDLE parent, wchar_t *name, DWORD access, DWORD sharing, BY_HANDLE_FILE_INFORMATION *info) {
     size_t bytes = wcslen(name) * sizeof(wchar_t);
     if (bytes > USHRT_MAX) return INVALID_HANDLE_VALUE;
     UNICODE_STRING part = { (USHORT)bytes, (USHORT)bytes, name };
@@ -34,9 +35,28 @@ static HANDLE lock_child(HANDLE parent, wchar_t *name, DWORD access, BY_HANDLE_F
     HANDLE file;
     IO_STATUS_BLOCK status;
     if (NtOpenFile(&file, access | FILE_READ_ATTRIBUTES | SYNCHRONIZE, &attributes, &status,
-                   FILE_SHARE_READ, FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT) < 0 ||
+                   sharing, FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT) < 0 ||
         !GetFileInformationByHandle(file, info)) return INVALID_HANDLE_VALUE;
     return file;
+}
+
+static HANDLE lock_child(HANDLE parent, wchar_t *name, DWORD access, BY_HANDLE_FILE_INFORMATION *info) {
+    return open_child(parent, name, access, FILE_SHARE_READ, info);
+}
+
+static int copy_security(HANDLE from, HANDLE to) {
+    SECURITY_INFORMATION flags = OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+    DWORD size = 0;
+    GetKernelObjectSecurity(from, flags, NULL, 0, &size);
+    PSECURITY_DESCRIPTOR sd = malloc(size);
+    SECURITY_DESCRIPTOR_CONTROL control;
+    DWORD revision;
+    if (!sd || !GetKernelObjectSecurity(from, flags, sd, size, &size) ||
+        !GetSecurityDescriptorControl(sd, &control, &revision)) return 0;
+    if (control & SE_DACL_PROTECTED) flags |= PROTECTED_DACL_SECURITY_INFORMATION;
+    BOOL ok = SetKernelObjectSecurity(to, flags, sd);
+    free(sd);
+    return ok;
 }
 
 static uint64_t index_of(BY_HANDLE_FILE_INFORMATION *info) {
@@ -44,7 +64,7 @@ static uint64_t index_of(BY_HANDLE_FILE_INFORMATION *info) {
 }
 
 int wmain(int argc, wchar_t **argv) {
-    if ((argc != 7 && argc != 8 && argc != 10) || (argc == 8 && !part_ok(argv[7]))) return 2;
+    if ((argc != 7 && argc != 8 && argc != 10 && argc != 12) || (argc == 8 && !part_ok(argv[7]))) return 2;
     BY_HANDLE_FILE_INFORMATION info;
     HANDLE parent = CreateFileW(argv[1], FILE_TRAVERSE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
         NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, NULL);
@@ -112,10 +132,21 @@ int wmain(int argc, wchar_t **argv) {
         CloseHandle(directory);
         return 0;
     }
-    int publishing = argc == 10;
-    if (publishing && (wcscmp(argv[6], L"publish") || !part_ok(argv[7]) ||
+    int replacing = argc == 12;
+    int publishing = argc == 10 || replacing;
+    HANDLE original = INVALID_HANDLE_VALUE;
+    if (replacing) {
+        BY_HANDLE_FILE_INFORMATION old;
+        FILE_BASIC_INFO attrs;
+        original = open_child(parent, leaf, READ_CONTROL | FILE_WRITE_DATA, FILE_SHARE_READ | FILE_SHARE_DELETE, &old);
+        if (original == INVALID_HANDLE_VALUE || old.nNumberOfLinks != 1 ||
+            (old.dwFileAttributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) ||
+            index_of(&old) != _wcstoui64(argv[10], NULL, 10) || !GetFileInformationByHandleEx(original, FileBasicInfo, &attrs, sizeof(attrs)) ||
+            (attrs.ChangeTime.QuadPart - 116444736000000000LL) * 100 != _wcstoi64(argv[11], NULL, 10)) return 2;
+    }
+    if (publishing && (wcscmp(argv[6], replacing ? L"replace" : L"publish") || !part_ok(argv[7]) ||
         wcsncmp(argv[7], L".givetron-upload-",17) || index_of(&info) != _wcstoui64(argv[5],NULL,10))) return 2;
-    HANDLE file = lock_child(publishing ? root : parent, publishing ? argv[7] : leaf, DELETE, &info);
+    HANDLE file = lock_child(publishing ? root : parent, publishing ? argv[7] : leaf, DELETE | (replacing ? WRITE_DAC | WRITE_OWNER : 0), &info);
     if (file == INVALID_HANDLE_VALUE || info.dwVolumeSerialNumber != _wcstoui64(argv[2], NULL, 10) ||
         index_of(&info) != _wcstoui64(argv[publishing ? 8 : 5], NULL, 10)) return 2;
     if (publishing && (info.nNumberOfLinks != 1 || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
@@ -138,6 +169,14 @@ int wmain(int argc, wchar_t **argv) {
     DWORD size = sizeof(FILE_RENAME_INFO) + bytes;
     FILE_RENAME_INFO *rename = calloc(1, size);
     if (!rename) return 2;
+    if (replacing) {
+        if (!copy_security(original, file)) return 2;
+        BY_HANDLE_FILE_INFORMATION last;
+        HANDLE current = open_child(parent, leaf, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &last);
+        if (current == INVALID_HANDLE_VALUE || index_of(&last) != _wcstoui64(argv[10], NULL, 10) ||
+            last.nNumberOfLinks != 1 || (last.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) return 2;
+        rename->ReplaceIfExists = TRUE;
+    }
     rename->RootDirectory = parent;
     rename->FileNameLength = bytes;
     memcpy(rename->FileName, target, bytes);
@@ -145,6 +184,12 @@ int wmain(int argc, wchar_t **argv) {
     typedef NTSTATUS (NTAPI *SetInfo)(HANDLE, PIO_STATUS_BLOCK, PVOID, ULONG, ULONG);
     SetInfo set_info = (SetInfo)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtSetInformationFile");
     if (!set_info) return 3;
-    NTSTATUS result = set_info(file, &status, rename, size, 10);
+    // FileRenameInformationEx allows replacement while our verified destination
+    // handles remain open with FILE_SHARE_DELETE (Windows 10 and later).
+    if (replacing) {
+        ULONG flags = 3; // FILE_RENAME_REPLACE_IF_EXISTS | FILE_RENAME_POSIX_SEMANTICS
+        memcpy(rename, &flags, sizeof(flags));
+    }
+    NTSTATUS result = set_info(file, &status, rename, size, replacing ? 65 : 10);
     return result >= 0 ? 0 : result == (NTSTATUS)0xC0000035L ? 4 : 2;
 }

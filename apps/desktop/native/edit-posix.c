@@ -11,9 +11,11 @@
 #include <unistd.h>
 
 #ifdef __APPLE__
+#include <copyfile.h>
 #include <sandbox.h>
 #include <sys/param.h>
 #else
+#include <sys/xattr.h>
 #include <linux/openat2.h>
 #include <linux/landlock.h>
 #include <sys/prctl.h>
@@ -67,9 +69,41 @@ static int open_folder(int parent, const char *name) {
 #endif
 }
 
+static int64_t change_ns(const struct stat *st) {
+#ifdef __APPLE__
+    struct timespec t = st->st_ctimespec;
+#else
+    struct timespec t = st->st_ctim;
+#endif
+    return (int64_t)t.tv_sec * INT64_C(1000000000) + t.tv_nsec;
+}
+
+// The stage is a new inode. Carry the owner's access controls across publication.
+static int copy_permissions(int source, int stage, const struct stat *old) {
+    struct stat fresh;
+    if ((old->st_mode & (S_ISUID | S_ISGID)) || fstat(stage, &fresh)) return -1;
+    if ((old->st_uid != fresh.st_uid || old->st_gid != fresh.st_gid) &&
+        fchown(stage, old->st_uid, old->st_gid)) return -1;
+#ifdef __APPLE__
+    if (fcopyfile(source, stage, NULL, COPYFILE_ACL | COPYFILE_XATTR)) return -1;
+#else
+    const char *key = "system.posix_acl_access";
+    ssize_t size = fgetxattr(source, key, NULL, 0);
+    if (size < 0) {
+        if (errno != ENODATA && errno != ENOTSUP) return -1;
+        if (fremovexattr(stage, key) && errno != ENODATA && errno != ENOTSUP) return -1;
+    } else {
+        void *acl = malloc(size);
+        if (!acl || fgetxattr(source, key, acl, size) != size || fsetxattr(stage, key, acl, size, 0)) return -1;
+        free(acl);
+    }
+#endif
+    return fchmod(stage, old->st_mode & 0777);
+}
+
 int main(int argc, char **argv) {
     // root, root device, root inode, relative source, leaf inode, change ns, new basename
-    if ((argc != 7 && argc != 8 && argc != 10) || (argc == 8 && !valid_part(argv[7]))) return 2;
+    if ((argc != 7 && argc != 8 && argc != 10 && argc != 12) || (argc == 8 && !valid_part(argv[7]))) return 2;
     int root = open(argv[1], O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
     struct stat base, item;
     if (root < 0 || fstat(root, &base) || (uintmax_t)base.st_dev != strtoumax(argv[2], NULL, 10) ||
@@ -111,6 +145,25 @@ int main(int argc, char **argv) {
         }
         if (count < 0 || fsync(fd) || close(fd)) return errno == ENOSPC ? 5 : 2;
         return 0;
+    }
+    if (argc == 12) {
+        const char *stage = argv[7];
+        if (strcmp(argv[6], "replace") || !valid_part(leaf) || !valid_part(stage) ||
+            strncmp(stage, ".givetron-upload-", 17) || fstat(parent, &item) ||
+            (uintmax_t)item.st_ino != strtoumax(argv[5], NULL, 10)) return 2;
+        int dest = openat(parent, leaf, O_RDWR | O_NOFOLLOW | O_NONBLOCK);
+        int temp = openat(root, stage, O_RDWR | O_NOFOLLOW | O_NONBLOCK);
+        struct stat old, fresh;
+        if (dest < 0 || temp < 0 || fstat(dest, &old) || fstat(temp, &fresh) ||
+            !S_ISREG(old.st_mode) || !S_ISREG(fresh.st_mode) || old.st_dev != base.st_dev ||
+            fresh.st_dev != base.st_dev || old.st_nlink != 1 || fresh.st_nlink != 1 ||
+            (uintmax_t)fresh.st_ino != strtoumax(argv[8], NULL, 10) || fresh.st_size != strtoll(argv[9], NULL, 10) ||
+            (uintmax_t)old.st_ino != strtoumax(argv[10], NULL, 10) || change_ns(&old) != strtoimax(argv[11], NULL, 10) ||
+            copy_permissions(dest, temp, &old) || fsync(temp)) return 2;
+        if (fstatat(root, stage, &item, AT_SYMLINK_NOFOLLOW) || item.st_dev != fresh.st_dev || item.st_ino != fresh.st_ino ||
+            item.st_nlink != 1 || fstatat(parent, leaf, &item, AT_SYMLINK_NOFOLLOW) ||
+            item.st_dev != old.st_dev || item.st_ino != old.st_ino || change_ns(&item) != change_ns(&old)) return 2;
+        return renameat(root, stage, parent, leaf) ? 2 : 0;
     }
     if (argc == 10 && !strcmp(argv[6], "publish")) {
         const char *stage = argv[7];

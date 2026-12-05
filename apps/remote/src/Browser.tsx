@@ -171,6 +171,16 @@ function FileViewer({
       <div className="heading">
         <h1>Shared files</h1>
         <div className="list-tools">
+          {policy.editText && folderKey && phase === 'ready' && (
+            <button
+              className="icon-button"
+              aria-label="New text file"
+              title="New text file"
+              onClick={() => openDocument({ dir, folderKey })}
+            >
+              <Icon name="newText" />
+            </button>
+          )}
           {policy.upload && folderKey && phase === 'ready' && (
             <button
               className="icon-button"

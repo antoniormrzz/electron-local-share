@@ -741,3 +741,70 @@ footer svg {
     flex: 1;
   }
 }
+.document-sheet textarea {
+  width: 100%;
+  flex: 1;
+  min-height: 8rem;
+  resize: none;
+  border: 0;
+  color: var(--ink);
+  background: var(--field);
+}
+.document-tools,
+.document-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+}
+.document-tools {
+  border-top: 1px solid var(--rule);
+}
+.document-tools small {
+  flex: 1 1 auto;
+  color: var(--muted);
+}
+.document-status:empty {
+  display: none;
+}
+.document-status {
+  color: var(--muted);
+}
+.document-name label:first-child {
+  flex: 1;
+}
+.document-name label {
+  display: grid;
+  font-size: 0.9rem;
+}
+.document-name input,
+.document-name select {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+  color: var(--ink);
+  padding: 8px;
+  border: 1px solid var(--rule);
+  background: var(--field);
+  border-radius: 4px;
+}
+.document-name small {
+  width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.document-tools .primary-action:not(:disabled) {
+  background: var(--accent);
+  font-weight: 650;
+}
+.document-sheet button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.document-bar,
+.document-tools,
+.document-name {
+  flex-shrink: 0;
+}
