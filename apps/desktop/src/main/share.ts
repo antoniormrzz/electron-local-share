@@ -1,3 +1,4 @@
+import { DocumentLeases } from './document-leases.ts';
 import { Pairings, newInvite } from './pairings.ts';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -194,6 +195,7 @@ export async function startShare(
       changed();
     }, 40);
   }
+  const documents = new DocumentLeases(notifyLockChange);
   function fileId(info: BigIntStats) {
     return info.dev + '/' + info.ino;
   }
@@ -312,7 +314,7 @@ export async function startShare(
             kind,
             relative: itemPath,
             version: version(itemPath, info),
-            inUse: holds.has(fileId(info)),
+            inUse: holds.has(fileId(info)) || !!documents.get(fileId(info)),
             ...(mime?.startsWith('image/')
               ? { preview: 'image' as const }
               : mime?.startsWith('video/')
@@ -363,7 +365,7 @@ export async function startShare(
     }
   });
   let stopped = false;
-  function mayWrite(req: Request, key: 'upload' | 'createFolder') {
+  function mayWrite(req: Request, key: 'upload' | 'createFolder' | 'editText') {
     return (
       !stopped &&
       req.get('origin') === origin &&
@@ -389,6 +391,61 @@ export async function startShare(
       throw new Error('The destination folder changed.');
     return info.ino.toString();
   }
+  async function documentEntry(relative: unknown, expected: unknown) {
+    if (typeof relative !== 'string' || !isTextDocument(relative)) throw new Error();
+    const parts = relative.split('/');
+    if (!parts.every(visible)) throw new Error();
+    const parent = await directory(parts.slice(0, -1).join('/'));
+    const info = await lstat(path.join(parent.path, parts.at(-1)!), { bigint: true });
+    if (
+      !info.isFile() ||
+      info.nlink !== 1n ||
+      info.dev !== rootId.dev ||
+      version('document:' + relative, info) !== expected
+    )
+      throw new Error();
+    return info;
+  }
+  const docOwner = (req: Request) =>
+    /(?:^|;\s*)givetron_session=([^;]+)/.exec(req.headers.cookie ?? '')?.[1] ?? '';
+  app.post('/api/document-lease', express.json({ limit: '8kb' }), async (req, res) => {
+    if (!mayWrite(req, 'editText')) {
+      res.sendStatus(403);
+      return;
+    }
+    const { relative, version: expected, tab } = req.body ?? {};
+    if (typeof tab !== 'string' || !/^[a-f0-9]{32}$/.test(tab)) {
+      res.sendStatus(400);
+      return;
+    }
+    try {
+      const info = await documentEntry(relative, expected);
+      if (!mayWrite(req, 'editText') || !relative.split('/').every(visible)) {
+        res.sendStatus(403);
+        return;
+      }
+      if (info.size > BigInt(documentLimit)) {
+        res.sendStatus(413);
+        return;
+      }
+      const token = documents.acquire(fileId(info), relative, docOwner(req), tab);
+      if (!token) {
+        res.status(423).json({ error: 'Someone is editing this file.' });
+        return;
+      }
+      res.json({ token });
+    } catch {
+      res.status(409).json({ error: 'This document changed. Reload the latest version.' });
+    }
+  });
+  app.post('/api/document-release', express.json({ limit: '1kb' }), (req, res) => {
+    if (req.get('origin') !== origin) {
+      res.sendStatus(403);
+      return;
+    }
+    documents.release(docOwner(req), req.body?.token);
+    res.sendStatus(204);
+  });
   const uploads = installUploads(app, {
     ...uploadOptions,
     stages: new UploadStages(root, rootId.dev, rootId.ino, editHelper, uploadOptions.profile),
@@ -499,9 +556,9 @@ export async function startShare(
             return;
           }
           const id = fileId(info);
-          if (holds.has(id)) {
+          if (holds.has(id) || documents.get(id)) {
             res.status(423).json({
-              error: 'This file is in use. Try again after playback or the transfer finishes.',
+              error: 'This file is in use. Try again after the file is released.',
             });
             return;
           }
@@ -620,8 +677,17 @@ export async function startShare(
           return;
         }
         try {
+          if (stopped || !pairings.accepts(req.headers.cookie) || !parts.every(visible)) {
+            res.sendStatus(403);
+            return;
+          }
           const text = decodeDocument(bytes);
-          res.json({ text, version: revision, editable: info.nlink === 1n });
+          res.json({
+            text,
+            version: version('document:' + parts.join('/'), info),
+            editable: info.nlink === 1n,
+            editing: !!documents.get(fileId(info)),
+          });
         } catch (err) {
           res.status(415).json({ error: (err as Error).message });
         }
@@ -776,6 +842,7 @@ export async function startShare(
     setPolicy(next: ViewerPolicy) {
       if (policy.upload && !next.upload) void uploads.reset();
       policy = { ...next };
+      documents.clear((relative) => !!policy.editText && relative.split('/').every(visible));
       revision++;
       broadcast();
     },
@@ -783,6 +850,7 @@ export async function startShare(
       return origin + '/?token=' + invite;
     },
     reset() {
+      documents.clear();
       void uploads.reset();
       pairings.reset();
       invite = newInvite();
@@ -791,6 +859,7 @@ export async function startShare(
     },
     async stop() {
       stopped = true;
+      documents.clear();
       const closing = new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
       });

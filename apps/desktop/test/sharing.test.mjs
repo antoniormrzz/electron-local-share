@@ -313,3 +313,38 @@ test('text reader bounds decoded bytes and accepts only regular TXT and Markdown
   }
   assert.equal((await fetch(url + '/api/document/Notes.MD')).status, 403);
 });
+
+test('paired editor lease blocks another tab and file edits but permits readers and downloads', async (t) => {
+  const f = await fixture(t);
+  await writeFile(path.join(f.folder, 'a.txt'), 'hello');
+  const server = await startShare(f.folder, 0, f.assets, '127.0.0.1');
+  t.after(() => server.stop());
+  const cookie = (await fetch(server.pairingUrl, { redirect: 'manual' })).headers
+    .get('set-cookie')
+    .split(';')[0];
+  const req = (route, body) =>
+    fetch(server.url + '/api/' + route, {
+      method: body ? 'POST' : 'GET',
+      headers: { cookie, origin: server.url, 'Content-Type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  const doc = await (await req('document/a.txt')).json();
+  const args = { relative: 'a.txt', version: doc.version, tab: '1'.repeat(32) };
+  assert.equal((await req('document-lease', args)).status, 403);
+  const policy = { editText: true, rename: true, delete: true, hideDotfiles: true };
+  server.setPolicy(policy);
+  const res = await req('document-lease', args);
+  assert.equal(res.status, 200);
+  const { token } = await res.json();
+  assert.equal((await req('document-lease', { ...args, tab: '2'.repeat(32) })).status, 423);
+  assert.equal((await (await req('document/a.txt')).json()).editing, true);
+  assert.equal(await (await req('file/a.txt?download=1')).text(), 'hello');
+  const [item] = await (await req('filelist')).json();
+  assert(item.inUse);
+  assert.equal((await req('delete', { relative: 'a.txt', version: item.version })).status, 423);
+  await req('document-release', { token });
+  assert.equal((await (await req('document/a.txt')).json()).editing, false);
+  await req('document-lease', args);
+  server.setPolicy({ ...policy, editText: false });
+  assert.equal((await (await req('document/a.txt')).json()).editing, false);
+});
