@@ -55,6 +55,8 @@ export async function loadSettings(
         ...(!index && data.policy
           ? {
               policy: {
+                upload: data.policy.upload === true,
+                createFolder: data.policy.createFolder === true,
                 rename: data.policy.rename === true,
                 delete: data.policy.delete === true,
                 hideDotfiles: data.policy.hideDotfiles !== false,

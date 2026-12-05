@@ -166,10 +166,7 @@ app
       return state;
     });
     handle('share:policy', async (key, value) => {
-      if (
-        (key !== 'rename' && key !== 'delete' && key !== 'hideDotfiles') ||
-        typeof value !== 'boolean'
-      )
+      if (typeof key !== 'string' || !Object.hasOwn(defaultPolicy, key) || typeof value !== 'boolean')
         throw new Error('Invalid permission.');
       const policy = { ...defaultPolicy, ...state.settings.policy, [key]: value };
       const settings = { ...state.settings, policy };

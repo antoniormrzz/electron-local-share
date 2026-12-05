@@ -4,6 +4,7 @@ import { isMusic, type Song } from './music-queue';
 import Icon from './Icon';
 import Player from './Player';
 import EntryActions from './EntryActions';
+import NewFolder from './NewFolder';
 import ImageViewer from './ImageViewer';
 import Thumbnail from './Thumbnail';
 import { useConnection } from './use-connection';
@@ -147,6 +148,7 @@ function FileViewer({
       <div className="heading">
         <h1>Shared files</h1>
         <div className="list-tools">
+          {policy.createFolder && <NewFolder dir={dir} />}
           {phase === 'ready' && (
             <span className="count">
               {files.length} {files.length === 1 ? 'item' : 'items'}

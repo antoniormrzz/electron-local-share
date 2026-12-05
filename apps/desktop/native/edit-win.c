@@ -62,6 +62,21 @@ int wmain(int argc, wchar_t **argv) {
         leaf = slash + 1;
     }
     if (!part_ok(leaf)) return 2;
+    if (argc == 7 && !wcscmp(argv[6], L"mkdir")) {
+        if (index_of(&info) != _wcstoui64(argv[5], NULL, 10)) return 2;
+        UNICODE_STRING part;
+        RtlInitUnicodeString(&part, leaf);
+        OBJECT_ATTRIBUTES attributes;
+        InitializeObjectAttributes(&attributes, &part, OBJ_CASE_INSENSITIVE, parent, NULL);
+        IO_STATUS_BLOCK status;
+        HANDLE directory;
+        NTSTATUS result = NtCreateFile(&directory, FILE_READ_ATTRIBUTES | SYNCHRONIZE, &attributes,
+            &status, NULL, FILE_ATTRIBUTE_DIRECTORY, FILE_SHARE_READ, FILE_CREATE,
+            FILE_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
+        if (result < 0) return result == (NTSTATUS)0xC0000035L ? 4 : 2;
+        CloseHandle(directory);
+        return 0;
+    }
     HANDLE file = lock_child(parent, leaf, DELETE, &info);
     if (file == INVALID_HANDLE_VALUE || info.dwVolumeSerialNumber != _wcstoui64(argv[2], NULL, 10) ||
         index_of(&info) != _wcstoui64(argv[5], NULL, 10)) return 2;

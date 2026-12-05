@@ -234,3 +234,23 @@ test('a pending thumbnail emits no lock changes and permits edits', async (t) =>
     pending.destroy();
   }
 });
+
+test('new folders require permission and create one portable child without replacing an entry', async (t) => {
+  const f = await fixture(t);
+  const create = (dir, name, origin = f.server.url) =>
+    fetch(f.server.url + '/api/folders', {
+      method: 'POST',
+      headers: { cookie: f.cookie, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ dir, name }),
+    });
+  assert.equal((await create('', 'First')).status, 403);
+  f.server.setPolicy({ ...defaultPolicy, createFolder: true });
+  assert.equal((await create('', 'First', 'http://other.invalid')).status, 403);
+  assert.equal((await create('album', 'CON.txt')).status, 400);
+  assert.equal((await create('album', 'é'.repeat(128))).status, 400);
+  assert.equal((await create('', 'First')).status, 201);
+  const results = await Promise.all([create('First', 'Café'), create('First', 'Café')]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+  assert.equal((await f.list('First'))[0].kind, 'folder');
+  assert.equal((await create('album', 'sample.txt')).status, 409);
+});

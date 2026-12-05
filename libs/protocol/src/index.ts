@@ -47,11 +47,19 @@ export function searchFiles(files: SharedFile[], query: string) {
 }
 
 export interface ViewerPolicy {
+  upload: boolean;
+  createFolder: boolean;
   rename: boolean;
   delete: boolean;
   hideDotfiles: boolean;
 }
-export const defaultPolicy: ViewerPolicy = { rename: false, delete: false, hideDotfiles: true };
+export const defaultPolicy: ViewerPolicy = {
+  upload: false,
+  createFolder: false,
+  rename: false,
+  delete: false,
+  hideDotfiles: true,
+};
 export type LoginStartupStatus = 'enabled' | 'disabled' | 'unavailable' | 'requires-approval';
 export interface Adapter {
   name: string;

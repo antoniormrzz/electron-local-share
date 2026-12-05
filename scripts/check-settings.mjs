@@ -52,7 +52,7 @@ export async function checkSettings(browser) {
   await button('Settings').click();
   assert.equal(await scrolls(), true);
   assert.deepEqual(await button('Back').boundingBox(), settingsPosition);
-  assert.equal(await page.getByRole('switch').count(), 4);
+  assert.equal(await page.getByRole('switch').count(), 6);
   const form = page.getByRole('form', { name: 'Connection settings' });
   assert(await form.getByRole('button', { name: 'Save connection settings' }).isDisabled());
   page.once('dialog', (d) => d.accept());

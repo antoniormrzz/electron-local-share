@@ -318,6 +318,80 @@ export async function startShare(
     }
   });
   let stopped = false;
+  function mayWrite(req: Request, key: 'upload' | 'createFolder') {
+    return (
+      !stopped &&
+      req.get('origin') === origin &&
+      policy[key] &&
+      pairings.accepts(req.headers.cookie)
+    );
+  }
+  async function destination(dir: string) {
+    const parent = await directory(dir);
+    const info = await lstat(parent.path, { bigint: true });
+    if (
+      !info.isDirectory() ||
+      Number(info.dev) !== parent.info.dev ||
+      Number(info.ino) !== parent.info.ino
+    )
+      throw new Error();
+    return info.ino.toString();
+  }
+  app.post(
+    '/api/folders',
+    (req, res, next) => {
+      if (!mayWrite(req, 'createFolder')) {
+        res.sendStatus(403);
+        return;
+      }
+      next();
+    },
+    express.json({ limit: '8kb' }),
+    async (req, res) => {
+      const { dir, name } = req.body ?? {};
+      if (!portableName(name) || !visible(name) || typeof dir !== 'string') {
+        res.status(400).json({ error: 'Choose a portable folder name of up to 255 bytes.' });
+        return;
+      }
+      try {
+        const parent = await destination(dir);
+        if (
+          !mayWrite(req, 'createFolder') ||
+          ![...dir.split('/').filter(Boolean), name].every(visible)
+        ) {
+          res.sendStatus(403);
+          return;
+        }
+        const result = spawnSync(
+          editHelper,
+          [
+            root,
+            String(rootId.dev),
+            String(rootId.ino),
+            dir ? dir + '/' + name : name,
+            parent,
+            'mkdir',
+          ],
+          { stdio: 'ignore', timeout: 3000, windowsHide: true },
+        );
+        if (result.error || result.status === 3) {
+          res.status(503).json({ error: 'Folder creation is unavailable on this desktop.' });
+          return;
+        }
+        if (result.status === 4) {
+          res.status(409).json({ error: 'That name is already taken.' });
+          return;
+        }
+        if (result.status !== 0) throw new Error();
+        changed();
+        res.status(201).end();
+      } catch {
+        res
+          .status(409)
+          .json({ error: 'The folder changed or the filesystem declined the new name.' });
+      }
+    },
+  );
   for (const action of ['rename', 'delete'] as const)
     app.post(
       '/api/' + action,

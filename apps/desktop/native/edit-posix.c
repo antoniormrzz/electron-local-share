@@ -45,7 +45,7 @@ static int confine(int root, const char *path) {
 #else
     (void)path;
     __u64 rights = LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_MAKE_REG |
-                   LANDLOCK_ACCESS_FS_MAKE_SYM | LANDLOCK_ACCESS_FS_REFER;
+                   LANDLOCK_ACCESS_FS_MAKE_DIR | LANDLOCK_ACCESS_FS_MAKE_SYM | LANDLOCK_ACCESS_FS_REFER;
     struct landlock_ruleset_attr rules = { .handled_access_fs = rights };
     int set = syscall(SYS_landlock_create_ruleset, &rules, sizeof(rules), 0);
     struct landlock_path_beneath_attr subtree = { .allowed_access = rights, .parent_fd = root };
@@ -85,6 +85,11 @@ int main(int argc, char **argv) {
         if (parent != root) close(parent);
         parent = next;
         leaf = slash + 1;
+    }
+    if (argc == 7 && !strcmp(argv[6], "mkdir")) {
+        if (!valid_part(leaf) || fstat(parent, &item) || (uintmax_t)item.st_ino != strtoumax(argv[5], NULL, 10)) return 2;
+        if (!mkdirat(parent, leaf, 0755)) return 0;
+        return errno == EEXIST ? 4 : 2;
     }
     if (!valid_part(leaf) || fstatat(parent, leaf, &item, AT_SYMLINK_NOFOLLOW) ||
         !(S_ISREG(item.st_mode) || S_ISLNK(item.st_mode)) || item.st_dev != base.st_dev ||

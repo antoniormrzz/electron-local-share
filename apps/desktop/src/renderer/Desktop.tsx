@@ -206,25 +206,33 @@ export default function Desktop() {
           </div>
           <section className="preferences" aria-label="Sharing preferences">
             <h2>Browser access</h2>
-            {(['hideDotfiles', 'rename', 'delete'] as const).map((key) => (
-              <label key={key}>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  disabled={busy}
-                  checked={(state.settings.policy ?? defaultPolicy)[key]}
-                  onChange={(e) => {
-                    const value = e.target.checked;
-                    void perform(async () => setState(await window.givetron.setPolicy(key, value)));
-                  }}
-                />
-                {
-                  { hideDotfiles: 'Hide dotfiles', rename: 'Allow rename', delete: 'Allow delete' }[
-                    key
-                  ]
-                }
-              </label>
-            ))}
+            {(['hideDotfiles', 'rename', 'delete', 'upload', 'createFolder'] as const).map(
+              (key) => (
+                <label key={key}>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    disabled={busy}
+                    checked={(state.settings.policy ?? defaultPolicy)[key]}
+                    onChange={(e) => {
+                      const value = e.target.checked;
+                      void perform(async () =>
+                        setState(await window.givetron.setPolicy(key, value)),
+                      );
+                    }}
+                  />
+                  {
+                    {
+                      upload: 'Allow uploads',
+                      createFolder: 'Allow new folders',
+                      hideDotfiles: 'Hide dotfiles',
+                      rename: 'Allow rename',
+                      delete: 'Allow delete',
+                    }[key]
+                  }
+                </label>
+              ),
+            )}
 
             <h2>Startup</h2>
             <label>
