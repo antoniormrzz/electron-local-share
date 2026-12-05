@@ -293,3 +293,23 @@ test('viewer media identity survives restart and changes with file or root repla
   url = await f.start();
   assert.notEqual((await list()).mediaId, replaced.mediaId);
 });
+
+test('text reader bounds decoded bytes and accepts only regular TXT and Markdown', async (t) => {
+  const f = await fixture(t);
+  const url = await f.start();
+  const read = (name) => f.fetch(url + '/api/document/' + name);
+  for (const [name, bytes, status] of [
+    ['Notes.MD', Buffer.from('\uFEFFhello\r\n'), 200],
+    ['full.txt', Buffer.alloc(1048576, 97), 200],
+    ['large.txt', Buffer.alloc(1048577), 413],
+    ['binary.md', Buffer.from([0]), 415],
+    ['legacy.txt', Buffer.from([255]), 415],
+    ['page.txt.html', Buffer.from('hello'), 404],
+  ]) {
+    await writeFile(path.join(f.folder, name), bytes);
+    const res = await read(name);
+    assert.equal(res.status, status, name);
+    if (status === 200) assert.equal((await res.json()).text, bytes.toString());
+  }
+  assert.equal((await fetch(url + '/api/document/Notes.MD')).status, 403);
+});

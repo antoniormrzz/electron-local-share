@@ -50,6 +50,7 @@ export function searchFiles(files: SharedFile[], query: string) {
 export interface ViewerPolicy {
   upload: boolean;
   createFolder: boolean;
+  editText: boolean;
   rename: boolean;
   delete: boolean;
   hideDotfiles: boolean;
@@ -57,6 +58,7 @@ export interface ViewerPolicy {
 export const defaultPolicy: ViewerPolicy = {
   upload: false,
   createFolder: false,
+  editText: false,
   rename: false,
   delete: false,
   hideDotfiles: true,
@@ -120,4 +122,21 @@ export function uploadNames(name: string): string[] {
     if (portableName(candidate) && !result.includes(candidate)) result.push(candidate);
   }
   return result;
+}
+
+export const documentLimit = 1024 * 1024;
+export const isTextDocument = (name: string) =>
+  name.toLowerCase().endsWith('.txt') || name.toLowerCase().endsWith('.md');
+
+export function decodeDocument(bytes: Uint8Array) {
+  if (bytes.length > documentLimit) throw new Error('This document exceeds 1 MiB.');
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new Error('This document uses an unsupported encoding.');
+  }
+  if (/[\u0000-\u0008\u000b\u000e-\u001f\u007f]/u.test(text))
+    throw new Error('This file contains binary data.');
+  return text;
 }

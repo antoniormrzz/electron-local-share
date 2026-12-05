@@ -687,3 +687,57 @@ footer svg {
 .resume-actions button:first-child {
   background: var(--accent);
 }
+
+.document-sheet {
+  width: min(48rem, 96vw);
+  max-height: 90dvh;
+  padding: 0;
+}
+.document-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+.document-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--rule);
+}
+.document-bar h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.45rem;
+}
+.document-page {
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.document-page,
+.document-sheet textarea {
+  font:
+    1rem/1.65 ui-monospace,
+    monospace;
+  tab-size: 4;
+  margin: 0;
+  padding: 18px clamp(14px, 4vw, 32px);
+  min-height: 32dvh;
+}
+.document-sheet > p {
+  margin: 12px 16px;
+}
+@media (max-width: 540px) {
+  .document-sheet {
+    width: 100%;
+    max-width: 100%;
+    max-height: 100dvh;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .document-page {
+    flex: 1;
+  }
+}

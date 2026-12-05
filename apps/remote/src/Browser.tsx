@@ -7,15 +7,18 @@ import EntryActions from './EntryActions';
 import Uploads, { type UploadAction } from './Uploads';
 import NewFolder from './NewFolder';
 import ImageViewer from './ImageViewer';
+import TextDocument, { type DocumentTarget } from './TextDocument';
 import Thumbnail from './Thumbnail';
 import { useConnection } from './use-connection';
 import { useEffect, useRef, useState } from 'react';
-import { searchFiles } from '@givetron/protocol';
+import { isTextDocument, searchFiles } from '@givetron/protocol';
 import type { SharedFile, ViewerPolicy } from '@givetron/protocol';
 import './styles.css';
 
 export default function Browser() {
   const connection = useConnection();
+  const [documentTarget, openDocument] = useState<DocumentTarget | null>(null);
+  if (connection.status === 'Pair again' && documentTarget) openDocument(null);
   const readDir = () => new URLSearchParams(location.search).get('dir') ?? '';
   const [dir, setDir] = useState(readDir);
   useEffect(() => {
@@ -48,6 +51,7 @@ export default function Browser() {
       {connection.status === 'Connected' ? (
         <Workspace
           dir={dir}
+          openDocument={openDocument}
           navigate={navigate}
           revision={connection.revision}
           policy={connection.policy}
@@ -60,6 +64,14 @@ export default function Browser() {
               : 'Waiting for the desktop…'}
           </p>
         </section>
+      )}
+      {documentTarget && (
+        <TextDocument
+          key={documentTarget.file?.relative ?? 'new'}
+          target={documentTarget}
+          connection={connection}
+          close={() => openDocument(null)}
+        />
       )}
       <footer>
         <a
@@ -80,6 +92,7 @@ type ViewProps = {
   dir: string;
   revision: number;
   policy: ViewerPolicy;
+  openDocument: (target: DocumentTarget) => void;
   navigate: (e: React.MouseEvent<HTMLAnchorElement>, dir: string) => void;
 };
 type Selection = { number: number; song: Song; tracks: Song[]; dir: string };
@@ -132,6 +145,7 @@ function FileViewer({
   policy,
   navigate,
   selectSong,
+  openDocument,
   upload,
   stopMusic,
 }: ViewProps & {
@@ -254,6 +268,18 @@ function FileViewer({
                   }
                   onClick={(e) => {
                     if (file.kind === 'folder') return navigate(e, file.relative);
+                    if (
+                      !e.metaKey &&
+                      !e.ctrlKey &&
+                      !e.shiftKey &&
+                      !e.altKey &&
+                      file.kind === 'file' &&
+                      isTextDocument(file.name)
+                    ) {
+                      e.preventDefault();
+                      openDocument({ file, dir, folderKey });
+                      return;
+                    }
                     if (
                       !e.metaKey &&
                       !e.ctrlKey &&

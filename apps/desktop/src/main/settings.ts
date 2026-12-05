@@ -55,6 +55,7 @@ export async function loadSettings(
         ...(!index && data.policy
           ? {
               policy: {
+                editText: data.policy.editText === true,
                 upload: data.policy.upload === true,
                 createFolder: data.policy.createFolder === true,
                 rename: data.policy.rename === true,

@@ -3,7 +3,13 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { installUploads, type UploadOptions } from './uploads.ts';
 import { UploadStages } from './upload-stage.ts';
-import { portableName, privateUploadName } from '@givetron/protocol';
+import {
+  decodeDocument,
+  documentLimit,
+  isTextDocument,
+  portableName,
+  privateUploadName,
+} from '@givetron/protocol';
 import { watchShare } from './share-watcher.ts';
 import { constants, lstatSync } from 'node:fs';
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises';
@@ -534,7 +540,11 @@ export async function startShare(
         }
       },
     );
-  async function serveFile(req: Request, res: Response, purpose: 'file' | 'thumbnail') {
+  async function serveFile(
+    req: Request,
+    res: Response,
+    purpose: 'file' | 'thumbnail' | 'document',
+  ) {
     const parts = req.params.filename;
     const name = Array.isArray(parts) ? parts.at(-1) : undefined;
     if (!Array.isArray(parts) || !parts.every(visible) || !name) {
@@ -585,6 +595,38 @@ export async function startShare(
         res.sendStatus(404);
         return;
       }
+      if (purpose === 'document') {
+        if (!isTextDocument(name)) {
+          res.sendStatus(404);
+          return;
+        }
+        if (size > documentLimit) {
+          res.status(413).json({ error: 'This document exceeds 1 MiB.' });
+          return;
+        }
+        const bytes = Buffer.alloc(size);
+        let offset = 0;
+        while (offset < size) {
+          const { bytesRead } = await handle.read(bytes, offset, size - offset, offset);
+          if (!bytesRead) break;
+          offset += bytesRead;
+        }
+        const revision = version(parts.join('/'), info);
+        if (
+          offset !== size ||
+          revision !== version(parts.join('/'), await handle.stat({ bigint: true }))
+        ) {
+          res.sendStatus(409);
+          return;
+        }
+        try {
+          const text = decodeDocument(bytes);
+          res.json({ text, version: revision, editable: info.nlink === 1n });
+        } catch (err) {
+          res.status(415).json({ error: (err as Error).message });
+        }
+        return;
+      }
       const range = req.headers.range ? byteRange(req.headers.range, size) : undefined;
       if (range === null) {
         res.set('Content-Range', `bytes */${size}`).sendStatus(416);
@@ -622,6 +664,7 @@ export async function startShare(
     }
   }
   app.get('/api/file/*filename', (req, res) => serveFile(req, res, 'file'));
+  app.get('/api/document/*filename', (req, res) => serveFile(req, res, 'document'));
   app.get('/api/thumbnail/*filename', (req, res) => serveFile(req, res, 'thumbnail'));
   app.get('/settings', (_req, res) => res.redirect('/files'));
   app.get(['/', '/files'], (_req, res) => res.sendFile('index.html', { root: assets }));
