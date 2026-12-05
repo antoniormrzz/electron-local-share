@@ -1,8 +1,9 @@
 import Icon from './Icon';
+import Player from './Player';
 import EntryActions from './EntryActions';
 import Thumbnail from './Thumbnail';
 import { useConnection } from './use-connection';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { searchFiles } from '@givetron/protocol';
 import type { SharedFile, ViewerPolicy } from '@givetron/protocol';
 import './styles.css';
@@ -60,19 +61,40 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
   const [playing, setPlaying] = useState<SharedFile | null>(null);
+  const reload = useRef<() => void>(() => {});
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/filelist?dir=' + encodeURIComponent(dir), { signal: controller.signal })
-      .then(async (r) => {
-        if (!r.ok) throw new Error();
-        setFiles(await r.json());
-        setPhase('ready');
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setPhase('error');
-      });
+    let reading = false;
+    let dirty = false;
+    // Coalesce events during a slow listing and fetch once more afterwards.
+    async function load() {
+      dirty = true;
+      if (reading) return;
+      reading = true;
+      while (dirty && !controller.signal.aborted) {
+        dirty = false;
+        try {
+          const response = await fetch('/api/filelist?dir=' + encodeURIComponent(dir), {
+            signal: controller.signal,
+          });
+          if (!response.ok) throw new Error();
+          const entries: SharedFile[] = await response.json();
+          if (!controller.signal.aborted) {
+            setFiles(entries);
+            setPhase('ready');
+          }
+        } catch {
+          if (!controller.signal.aborted) setPhase('error');
+        }
+      }
+      reading = false;
+    }
+    reload.current = load;
     return () => controller.abort();
-  }, [revision, attempt, dir]);
+  }, [dir]);
+  useEffect(() => {
+    reload.current();
+  }, [dir, revision, attempt]);
   const [applied, setApplied] = useState('');
   useEffect(() => {
     const timer = setTimeout(() => setApplied(query), 250);
@@ -93,15 +115,6 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
               {files.length} {files.length === 1 ? 'item' : 'items'}
             </span>
           )}
-          <button
-            className="icon-button"
-            aria-label="Refresh files"
-            title="Refresh files"
-            disabled={phase === 'loading'}
-            onClick={refresh}
-          >
-            <Icon name="refresh" />
-          </button>
         </div>
       </div>
       {dir && (
@@ -128,29 +141,7 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
-      {playing && (
-        <section className="player">
-          <button
-            className="icon-button"
-            aria-label="Close player"
-            onClick={() => setPlaying(null)}
-          >
-            <Icon name="close" />
-          </button>
-          <h2>{playing.name}</h2>
-          {playing.media === 'video' ? (
-            <video
-              key={playing.url}
-              src={'/api/file/' + playing.url}
-              controls
-              playsInline
-              autoPlay
-            />
-          ) : (
-            <audio key={playing.url} src={'/api/file/' + playing.url} controls autoPlay />
-          )}
-        </section>
-      )}
+      {playing && <Player key={playing.version} file={playing} close={() => setPlaying(null)} />}
       {phase === 'loading' ? (
         <p role="status">Loading files…</p>
       ) : phase === 'error' ? (
@@ -186,13 +177,16 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
                   }}
                 >
                   <strong>{file.name}</strong>
-                  <small>{file.size}</small>
+                  <small>
+                    {file.size}
+                    {file.inPlayer ? ' · In player' : ''}
+                  </small>
                 </a>
               )}
               {file.kind !== 'folder' &&
                 (file.kind === 'file' || policy.rename || policy.delete) && (
                   <EntryActions
-                    key={file.version + policy.rename + policy.delete}
+                    key={file.version + policy.rename + policy.delete + Boolean(file.inPlayer)}
                     file={file}
                     policy={policy}
                   />

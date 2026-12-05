@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@givetron/protocol": "workspace:*",
+    "chokidar": "6.0.0",
     "express": "5.3.0",
     "mime-types": "3.0.2",
     "qrcode.react": "4.2.0",

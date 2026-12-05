@@ -2,7 +2,8 @@ import { Pairings, newInvite } from './pairings.ts';
 import { createHmac, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { portableName } from '@givetron/protocol';
-import { constants } from 'node:fs';
+import { watchShare } from './share-watcher.ts';
+import { constants, lstatSync } from 'node:fs';
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises';
 import type { BigIntStats, Stats } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
@@ -57,7 +58,7 @@ function safeName(name: string) {
   );
 }
 
-function sameFile(a: Stats, b: Stats) {
+function sameFile(a: Stats | BigIntStats, b: Stats | BigIntStats) {
   return a.dev === b.dev && a.ino === b.ino;
 }
 
@@ -139,6 +140,19 @@ export async function startShare(
         throw new Error('Unavailable folder');
     }
     return { path: current, info };
+  }
+  const players = new Map<string, number>();
+  const transfers = new Map<string, number>();
+  function fileId(info: BigIntStats) {
+    return info.dev + '/' + info.ino;
+  }
+  function hold(counts: Map<string, number>, id: string) {
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+    return () => {
+      const left = (counts.get(id) ?? 1) - 1;
+      if (left) counts.set(id, left);
+      else counts.delete(id);
+    };
   }
   const app = express();
   app.disable('x-powered-by');
@@ -222,6 +236,7 @@ export async function startShare(
             kind,
             relative: itemPath,
             version: version(itemPath, info),
+            inPlayer: players.has(fileId(info)),
             ...(mime?.startsWith('image/')
               ? { preview: 'image' as const }
               : mime?.startsWith('video/')
@@ -253,6 +268,7 @@ export async function startShare(
             relative: file.relative,
             preview: file.preview,
             version: file.version,
+            inPlayer: file.inPlayer,
           })),
       );
     } catch {
@@ -301,6 +317,13 @@ export async function startShare(
             res.status(403).end();
             return;
           }
+          const id = fileId(info);
+          if (players.has(id) || transfers.has(id)) {
+            res.status(423).json({
+              error: 'This file is in use. Try again after playback or the transfer finishes.',
+            });
+            return;
+          }
           const result = spawnSync(
             editHelper,
             [
@@ -331,7 +354,7 @@ export async function startShare(
         } catch {
           res.status(409).json({
             error:
-              'The entry changed, the name is taken, or the filesystem declined the operation. Refresh and try again.',
+              'The entry changed, the name is taken, or the filesystem declined the operation. Check the folder and try again.',
           });
         }
       },
@@ -344,11 +367,12 @@ export async function startShare(
       return;
     }
     let handle: FileHandle | undefined;
+    let release: (() => void) | undefined;
     try {
       const parentPath = parts.slice(0, -1).join('/');
       const parent = await directory(parentPath);
       const full = path.join(parent.path, name);
-      const before = await lstat(full);
+      const before = await lstat(full, { bigint: true });
       if (!before.isFile()) {
         res.sendStatus(404);
         return;
@@ -357,21 +381,22 @@ export async function startShare(
         full,
         constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
       );
-      const info = await handle.stat();
+      const info = await handle.stat({ bigint: true });
+      const size = Number(info.size);
       if (!sameFile(parent.info, (await directory(parentPath)).info) || !visible(name))
         throw new Error();
       if (
         !info.isFile() ||
         !sameFile(info, before) ||
         (await realpath(full)) !== full ||
-        !sameFile(info, await lstat(full))
+        !sameFile(info, await lstat(full, { bigint: true }))
       ) {
         res.sendStatus(404);
         return;
       }
-      const range = req.headers.range ? byteRange(req.headers.range, info.size) : undefined;
+      const range = req.headers.range ? byteRange(req.headers.range, size) : undefined;
       if (range === null) {
-        res.set('Content-Range', `bytes */${info.size}`).sendStatus(416);
+        res.set('Content-Range', `bytes */${size}`).sendStatus(416);
         return;
       }
       const type = inlineType(name);
@@ -379,17 +404,17 @@ export async function startShare(
       res.set({
         'Content-Type': type ?? 'application/octet-stream',
         'Accept-Ranges': 'bytes',
-        'Content-Length': String(range ? range.end - range.start + 1 : info.size),
+        'Content-Length': String(range ? range.end - range.start + 1 : size),
       });
       if (!type) res.set('Content-Security-Policy', "sandbox; default-src 'none'");
-      if (range)
-        res.status(206).set('Content-Range', `bytes ${range.start}-${range.end}/${info.size}`);
-      if (req.method === 'HEAD' || !info.size) {
+      if (range) res.status(206).set('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
+      if (req.method === 'HEAD' || !size) {
         res.end();
         return;
       }
       const start = range?.start ?? 0,
-        end = range?.end ?? info.size - 1;
+        end = range?.end ?? size - 1;
+      release = hold(transfers, fileId(info));
       const stream = handle.createReadStream({ start, end });
       stream.once('end', () => {
         if (stream.bytesRead !== end - start + 1) res.destroy();
@@ -399,6 +424,7 @@ export async function startShare(
       if (!res.headersSent && !res.destroyed) res.sendStatus(404);
       else if (!res.destroyed) res.destroy();
     } finally {
+      release?.();
       await handle?.close();
     }
   }
@@ -411,23 +437,63 @@ export async function startShare(
   let policy = { ...initialPolicy };
   let revision = 0;
   const live = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
-  const viewers = new Map<WebSocket, { cookie: string; alive: boolean }>();
+  const viewers = new Map<WebSocket, { cookie: string; alive: boolean; playback: boolean }>();
+  function changed() {
+    if (!stopped) {
+      revision++;
+      broadcast();
+    }
+  }
   function snapshot() {
     return JSON.stringify({ policy, revision });
   }
   function broadcast() {
     for (const [ws, viewer] of viewers) {
       if (!pairings.accepts(viewer.cookie)) ws.terminate();
-      else if (ws.readyState === WebSocket.OPEN) ws.send(snapshot());
+      else if (!viewer.playback && ws.readyState === WebSocket.OPEN) ws.send(snapshot());
     }
   }
   function disconnect() {
     for (const ws of viewers.keys()) ws.terminate();
     server.closeAllConnections();
   }
+  async function openPlayer(ws: WebSocket, url: URL, cookie: string) {
+    try {
+      const relative = url.searchParams.get('file') ?? '';
+      const parts = relative.split('/');
+      const name = parts.pop()!;
+      const type = inlineType(name);
+      if (!visible(name) || !(type?.startsWith('video/') || type?.startsWith('audio/')))
+        throw new Error();
+      const parent = await directory(parts.join('/'));
+      // Validate the listed entry and install the lock in one event-loop turn,
+      // serialized with the final check and native edit in the mutation handler.
+      const info = lstatSync(path.join(parent.path, name), { bigint: true });
+      if (
+        !info.isFile() ||
+        ![...parts, name].every(visible) ||
+        version(relative, info) !== url.searchParams.get('version') ||
+        stopped ||
+        !pairings.accepts(cookie) ||
+        ws.readyState !== WebSocket.OPEN
+      )
+        throw new Error();
+      const id = fileId(info);
+      const release = hold(players, id);
+      ws.once('close', () => {
+        release();
+        if (!players.has(id)) changed();
+      });
+      ws.send('ready');
+      if (players.get(id) === 1) changed();
+    } catch {
+      ws.close(1008);
+    }
+  }
   server.on('upgrade', (req, socket, head) => {
+    const playback = req.url?.startsWith('/playback?') === true;
     if (
-      req.url !== '/events' ||
+      (!playback && req.url !== '/events') ||
       req.headers.origin !== origin ||
       'http://' + req.headers.host !== origin ||
       !pairings.accepts(req.headers.cookie)
@@ -436,7 +502,7 @@ export async function startShare(
       return;
     }
     live.handleUpgrade(req, socket, head, (ws) => {
-      const viewer = { cookie: req.headers.cookie!, alive: true };
+      const viewer = { cookie: req.headers.cookie!, alive: true, playback };
       viewers.set(ws, viewer);
       ws.on('error', () => ws.terminate());
       ws.on('close', () => viewers.delete(ws));
@@ -444,7 +510,8 @@ export async function startShare(
         viewer.alive = true;
       });
       ws.on('message', () => ws.close(1008));
-      ws.send(snapshot());
+      if (playback) void openPlayer(ws, new URL(req.url!, origin), viewer.cookie);
+      else ws.send(snapshot());
     });
   });
   await new Promise<void>((resolve, reject) => {
@@ -457,6 +524,7 @@ export async function startShare(
   const address = server.address();
   if (!address || typeof address === 'string')
     throw new Error('Could not determine the sharing address.');
+  const closeWatch = watchShare(root, original.dev, changed);
   const heartbeat = setInterval(() => {
     for (const [ws, viewer] of viewers) {
       if (!viewer.alive || !pairings.accepts(viewer.cookie)) {
@@ -485,13 +553,15 @@ export async function startShare(
       disconnect();
       onChange();
     },
-    stop: () =>
-      new Promise<void>((resolve, reject) => {
-        stopped = true;
+    async stop() {
+      stopped = true;
+      const closing = new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
-        clearInterval(heartbeat);
-        disconnect();
-        live.close();
-      }),
+      });
+      clearInterval(heartbeat);
+      disconnect();
+      live.close();
+      await Promise.all([closing, closeWatch()]);
+    },
   };
 }

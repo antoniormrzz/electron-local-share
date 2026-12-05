@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile, rm, rename, symlink } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rm, rename, symlink, truncate } from 'node:fs/promises';
 import path from 'node:path';
+import { once } from 'node:events';
+import { get } from 'node:http';
+import { WebSocket } from 'ws';
 import test from 'node:test';
 import { startShare } from '../src/main/share.ts';
 import { defaultPolicy, portableName } from '../../../libs/protocol/src/index.ts';
@@ -34,7 +37,7 @@ async function fixture(t) {
       headers: { cookie, origin, 'content-type': 'application/json' },
       body: JSON.stringify({ relative: entry.relative, version: entry.version, ...details }),
     });
-  return { work, root, server, list, edit };
+  return { work, root, server, list, edit, cookie };
 }
 test('portable filename and length limits', () => {
   for (const value of [
@@ -129,4 +132,62 @@ test('a replaced parent cannot redirect a browser operation', async (t) => {
     assert.equal((await f.edit(action, entry, { name: 'another.txt' })).status, 409);
   assert.equal(await readFile(path.join(f.work, 'sample.txt'), 'utf8'), 'outside');
   assert.equal(await readFile(path.join(f.root, 'saved', 'sample.txt'), 'utf8'), 'sample');
+});
+
+test('playback protects an entry between range requests until the last player disconnects', async (t) => {
+  const f = await fixture(t);
+  f.server.setPolicy({ ...defaultPolicy, rename: true, delete: true });
+  await writeFile(path.join(f.root, 'album', 'sample.webm'), '0123456789');
+  const entry = (await f.list()).find((e) => e.media === 'video');
+  const other = (await fetch(f.server.pairingUrl, { redirect: 'manual' })).headers
+    .get('set-cookie')
+    .split(';')[0];
+  async function play(cookie) {
+    const url = new URL('/playback', f.server.url);
+    url.protocol = 'ws:';
+    url.search = new URLSearchParams({ file: entry.relative, version: entry.version });
+    const ws = new WebSocket(url, { origin: f.server.url, headers: { cookie } });
+    assert.equal(String((await once(ws, 'message'))[0]), 'ready');
+    return ws;
+  }
+  const a = await play(f.cookie),
+    b = await play(other);
+  const media = f.server.url + '/api/file/' + entry.url;
+  const chunk = await fetch(media, { headers: { cookie: f.cookie, range: 'bytes=0-2' } });
+  assert.equal(await chunk.text(), '012');
+  assert.equal((await f.edit('rename', entry, { name: 'other.webm' })).status, 423);
+  a.close();
+  await once(a, 'close');
+  assert.equal((await f.edit('delete', entry)).status, 423);
+  assert.equal((await f.list()).find((e) => e.media === 'video').inPlayer, true);
+  assert.equal(
+    await (await fetch(media, { headers: { cookie: other, range: 'bytes=7-9' } })).text(),
+    '789',
+  );
+  b.terminate();
+  await once(b, 'close');
+  await t.waitFor(async () => !(await f.list()).find((e) => e.media === 'video').inPlayer);
+  assert.equal((await f.edit('rename', entry, { name: 'other.webm' })).status, 204);
+});
+
+test('an active download blocks edits until the response is cancelled', async (t) => {
+  const f = await fixture(t);
+  f.server.setPolicy({ ...defaultPolicy, rename: true, delete: true });
+  const file = path.join(f.root, 'album', 'transfer.bin');
+  await writeFile(file, '');
+  await truncate(file, 32 * 1024 * 1024);
+  const entry = (await f.list()).find((e) => e.name === 'transfer.bin');
+  const request = get(f.server.url + '/api/file/' + entry.url + '?download=1', {
+    headers: { cookie: f.cookie },
+  });
+  const [response] = await once(request, 'response');
+  try {
+    assert.equal((await f.edit('rename', entry, { name: 'complete.bin' })).status, 423);
+    assert.equal((await f.edit('delete', entry)).status, 423);
+  } finally {
+    response.destroy();
+  }
+  await t.waitFor(
+    async () => (await f.edit('rename', entry, { name: 'complete.bin' })).status === 204,
+  );
 });

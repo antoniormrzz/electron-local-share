@@ -1,6 +1,6 @@
 // Headless Chromium uses a throwaway profile. The desktop and system tray never start.
 import assert from 'node:assert/strict';
-import { mkdir, writeFile, rm, copyFile, readdir } from 'node:fs/promises';
+import { mkdir, writeFile, rm, copyFile, readdir, rename, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { checkSettings } from './check-settings.mjs';
@@ -90,11 +90,27 @@ try {
       [...document.querySelectorAll('canvas')].length === 2 &&
       [...document.querySelectorAll('canvas')].every((c) => c.style.opacity === '1'),
   );
+  const nested = path.join(album, 'notes.txt');
+  await writeFile(nested, 'draft');
+  await page.getByRole('link', { name: 'notes.txt 5 B' }).waitFor();
+  await writeFile(nested, 'edited notes');
+  await page.getByRole('link', { name: 'notes.txt 12 B' }).waitFor();
+  await rename(nested, path.join(album, 'final.txt'));
+  await page.getByRole('link', { name: 'final.txt 12 B' }).waitFor();
+  await unlink(path.join(album, 'final.txt'));
+  await page.getByRole('link', { name: 'final.txt 12 B' }).waitFor({ state: 'hidden' });
   await page.locator('.file').filter({ hasText: 'Clip.webm' }).click();
   await page.locator('.player video').waitFor();
+  await page.locator('.player video').evaluate((v) => v.pause());
+  server.setPolicy({ rename: true, delete: true, hideDotfiles: true });
+  await page.locator('.file').filter({ hasText: 'In player' }).waitFor();
+  await page.getByRole('button', { name: 'Actions for Clip.webm' }).click();
+  assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Download']);
+  await page.keyboard.press('Escape');
   assert.equal(await page.locator('.player a').count(), 0);
   await page.getByRole('button', { name: 'Close player' }).click();
   await page.locator('.player').waitFor({ state: 'hidden' });
+  server.setPolicy({ rename: false, delete: false, hideDotfiles: true });
   await page.goBack();
   await page.getByText('Example.txt', { exact: true }).waitFor();
   assert.deepEqual(await readdir(folder, { recursive: true }), before);
@@ -105,7 +121,7 @@ try {
     await page.getByRole('menuitem', { name: action, exact: true }).click();
   };
   await writeFile(path.join(folder, 'New arrival.txt'), 'new');
-  await page.getByRole('button', { name: 'Refresh files' }).click();
+  assert.equal(await page.getByRole('button', { name: 'Refresh files' }).count(), 0);
   await page.getByRole('link', { name: 'New arrival.txt 3 B' }).waitFor();
   await menu('Example.txt').click();
   assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Download']);

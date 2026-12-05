@@ -83,6 +83,7 @@ export default function EntryActions({ file, policy }: { file: SharedFile; polic
           )}
           {(['rename', 'delete'] as const).map(
             (kind) =>
+              !file.inPlayer &&
               policy[kind] && (
                 <button
                   role="menuitem"
