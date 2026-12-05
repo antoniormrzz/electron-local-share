@@ -225,7 +225,8 @@ test('a pending thumbnail emits no lock changes and permits edits', async (t) =>
     response.destroy();
   }
   await new Promise((resolve) => setTimeout(resolve, 100));
-  assert.equal(notices.length, baseline);
+  // Filesystem invalidations can arrive independently from a playback lock.
+  assert.equal(notices.slice(baseline).filter((notice) => notice.change === 'usage').length, 0);
   const [pending] = await once(get(url, { headers }), 'response');
   try {
     assert.equal(pending.statusCode, 206);

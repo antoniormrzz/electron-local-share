@@ -66,7 +66,7 @@ static uint64_t index_of(BY_HANDLE_FILE_INFORMATION *info) {
 // Windows opens the destination directory for writing during a cross-directory
 // rename. Keep the directory pinned and nonempty while allowing that second open.
 // Both the guard entry and the directory handles are released on process exit.
-static HANDLE publication_directory(HANDLE directory, const wchar_t *stage_name) {
+static HANDLE publication_directory(HANDLE ancestor, wchar_t *part, HANDLE directory, const wchar_t *stage_name) {
     UNICODE_STRING name;
     RtlInitUnicodeString(&name, stage_name);
     OBJECT_ATTRIBUTES attrs;
@@ -81,10 +81,13 @@ static HANDLE publication_directory(HANDLE directory, const wchar_t *stage_name)
         fprintf(stderr, "Destination guard: NTSTATUS %08lx\n", (unsigned long)created);
         return INVALID_HANDLE_VALUE;
     }
-    HANDLE pinned = ReOpenFile(directory, FILE_TRAVERSE | FILE_READ_ATTRIBUTES,
-        FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT);
-    if (pinned != INVALID_HANDLE_VALUE) CloseHandle(directory);
-    else fprintf(stderr, "Directory reopen: Win32 %lu\n", GetLastError());
+    BY_HANDLE_FILE_INFORMATION before, after;
+    HANDLE pinned = open_child(ancestor, part, FILE_TRAVERSE, FILE_SHARE_READ | FILE_SHARE_WRITE, &after);
+    if (pinned == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(directory, &before) ||
+        after.dwVolumeSerialNumber != before.dwVolumeSerialNumber || index_of(&after) != index_of(&before) ||
+        !(after.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (after.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        return INVALID_HANDLE_VALUE;
+    CloseHandle(directory);
     return pinned;
 }
 
@@ -103,10 +106,13 @@ int wmain(int argc, wchar_t **argv) {
     int inspect_file = argc == 7 && !wcscmp(argv[6], L"inspect-file");
     if (inspect_dir && !*argv[4])
         return index_of(&info) == _wcstoui64(argv[5], NULL, 10) ? 0 : 2;
-    wchar_t *leaf = argv[4], *slash;
+    HANDLE ancestor = NULL;
+    wchar_t *directory_part = NULL, *leaf = argv[4], *slash;
     while ((slash = wcschr(leaf, L'/'))) {
         *slash = 0;
         if (!part_ok(leaf)) return 2;
+        ancestor = parent;
+        directory_part = leaf;
         parent = lock_child(parent, leaf, FILE_TRAVERSE, &info);
         if (parent == INVALID_HANDLE_VALUE || !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
             (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) return 2;
@@ -218,7 +224,7 @@ int wmain(int argc, wchar_t **argv) {
     // A simple same-directory rename resolves against the source handle's parent.
     // Supplying a directory handle there causes a conflicting second open.
     if (publishing && parent != root) {
-        rename->RootDirectory = publication_directory(parent, argv[7]);
+        rename->RootDirectory = publication_directory(ancestor, directory_part, parent, argv[7]);
         if (rename->RootDirectory == INVALID_HANDLE_VALUE) return 2;
     }
     rename->FileNameLength = bytes;

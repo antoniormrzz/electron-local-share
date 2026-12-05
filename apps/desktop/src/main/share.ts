@@ -197,7 +197,7 @@ export async function startShare(
     if (stopped || lockNotice) return;
     lockNotice = setTimeout(() => {
       lockNotice = undefined;
-      changed();
+      changed('usage');
     }, 40);
   }
   const documents = new DocumentLeases(notifyLockChange);
@@ -798,19 +798,19 @@ export async function startShare(
   let revision = 0;
   const live = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
   const viewers = new Map<WebSocket, { cookie: string; alive: boolean; playback: boolean }>();
-  function changed() {
+  function changed(change: 'files' | 'usage' = 'files') {
     if (!stopped) {
       revision++;
-      broadcast();
+      broadcast(change);
     }
   }
-  function snapshot() {
-    return JSON.stringify({ policy, revision });
+  function snapshot(change?: 'files' | 'usage') {
+    return JSON.stringify({ policy, revision, change });
   }
-  function broadcast() {
+  function broadcast(change?: 'files' | 'usage') {
     for (const [ws, viewer] of viewers) {
       if (!pairings.accepts(viewer.cookie)) ws.terminate();
-      else if (!viewer.playback && ws.readyState === WebSocket.OPEN) ws.send(snapshot());
+      else if (!viewer.playback && ws.readyState === WebSocket.OPEN) ws.send(snapshot(change));
     }
   }
   function disconnect() {

@@ -8,8 +8,6 @@ export function watchShare(root: string, device: number, changed: () => void) {
   let pending: NodeJS.Timeout | undefined;
   let fallback: NodeJS.Timeout | undefined;
   let closed = false;
-  let ready = false;
-  const fileStates = new Map<string, string>();
   function invalidate() {
     if (closed || pending) return;
     pending = setTimeout(() => {
@@ -18,35 +16,12 @@ export function watchShare(root: string, device: number, changed: () => void) {
     }, 150);
   }
   const watcher = watch(root, {
-    alwaysStat: true,
+    ignoreInitial: true,
     followSymlinks: false,
     ignored: (entry, info) =>
       privateUploadName(path.basename(entry)) || (!!info?.isDirectory() && info.dev !== device),
   });
-  watcher
-    .on('all', (event, entry, info) => {
-      // Windows can report a file change on read. Ignore access-time-only changes
-      // so inspecting a thumbnail does not invalidate every connected viewer.
-      if ((event === 'add' || event === 'change') && info) {
-        const state = [
-          info.dev,
-          info.ino,
-          info.size,
-          info.mtimeMs,
-          info.ctimeMs,
-          info.nlink,
-          info.mode,
-        ].join('/');
-        const previous = fileStates.get(entry);
-        fileStates.set(entry, state);
-        if (event === 'change' && previous === state) return;
-      } else if (event === 'unlink') fileStates.delete(entry);
-      if (ready) invalidate();
-    })
-    .once('ready', () => {
-      ready = true;
-      invalidate();
-    });
+  watcher.on('all', invalidate).once('ready', invalidate);
   watcher.on('error', () => {
     // Keep connected views current if the filesystem exhausts native watches.
     if (!closed && !fallback) fallback = setInterval(invalidate, 5000);
