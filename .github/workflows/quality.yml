@@ -42,6 +42,24 @@ jobs:
         run: node apps/desktop/scripts/verify-release-tag.mjs "v$(node -p 'require("./package.json").version')"
       - name: Test
         run: pnpm test
+      - name: Verify native Linux bind mount detection
+        run: |
+          fixture=$(mktemp -d "$RUNNER_TEMP/givetron-mount.XXXXXX")
+          mkdir -p "$fixture/source" "$fixture/share/mounted"
+          sudo mount --bind "$fixture/source" "$fixture/share/mounted"
+          trap 'sudo umount "$fixture/share/mounted"' EXIT
+          node --input-type=module - "$fixture/share" <<'JS'
+          import assert from 'node:assert/strict';
+          import { stat } from 'node:fs/promises';
+          import { currentMounts, rootMountId } from './apps/desktop/src/main/share-boundary.ts';
+          const share = process.argv[2];
+          const mounted = share + '/mounted';
+          const parent = await stat(share, { bigint: true });
+          const child = await stat(mounted, { bigint: true });
+          assert.equal(parent.dev, child.dev);
+          assert((await currentMounts()).has(mounted));
+          assert.notEqual(await rootMountId(share, parent), await rootMountId(mounted, child));
+          JS
       - name: Build
         run: pnpm build
       - name: Run the viewer and desktop renderer in headless Chrome

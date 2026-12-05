@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import {
   chmod,
   link,
@@ -55,7 +56,7 @@ async function fixture(t) {
   return { tmp, folder, server, call, create, save, edit };
 }
 test('explicit UTF-8 saves, bounded size, no-clobber names and receipts', async (t) => {
-  const { folder, call, create, save, edit } = await fixture(t);
+  const { tmp, folder, call, create, save, edit } = await fixture(t);
   const name = 'Notes/Empty.MD',
     dest = path.join(folder, name);
   const empty = create('Empty.MD', '');
@@ -64,13 +65,21 @@ test('explicit UTF-8 saves, bounded size, no-clobber names and receipts', async 
   assert.equal((await save({ ...empty, text: 'different' })).status, 409);
   assert.equal((await save(create('Empty.MD', 'other'))).status, 409);
   assert.equal(await readFile(dest, 'utf8'), '');
-  if (process.platform !== 'win32') await chmod(dest, 0o640);
+  async function permissions() {
+    if (process.platform !== 'win32') return (await stat(dest)).mode & 0o777;
+    const snapshot = path.join(tmp, 'permissions.txt');
+    execFileSync('icacls.exe', [dest, '/save', snapshot]);
+    return readFile(snapshot, 'utf16le');
+  }
+  if (process.platform === 'win32') execFileSync('icacls.exe', [dest, '/inheritance:d']);
+  else await chmod(dest, 0o640);
+  const originalPermissions = await permissions();
   const text = '\uFEFFOne\r\n# Two\r\n';
   const editing = await edit('Empty.MD', text);
   const result = await save(editing);
   assert.equal(result.status, 200, await result.text());
   assert.equal(await readFile(dest, 'utf8'), text);
-  if (process.platform !== 'win32') assert.equal((await stat(dest)).mode & 0o777, 0o640);
+  assert.equal(await permissions(), originalPermissions);
   assert.equal(
     (await (await call('document-receipt', { operation: editing.operation })).json()).saved,
     true,
