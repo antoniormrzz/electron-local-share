@@ -157,7 +157,12 @@ export async function startShare(
       res.status(403).end();
       return;
     }
+    const paired = pairings.accepts(req.headers.cookie);
     if (req.path === '/' && req.query.token !== undefined) {
+      if (paired && req.method === 'GET') {
+        res.redirect(303, '/');
+        return;
+      }
       if (
         req.method !== 'GET' ||
         req.query.token !== invite ||
@@ -170,7 +175,7 @@ export async function startShare(
         const { value, expires } = pairings.issue();
         res.cookie('givetron_session', value, {
           httpOnly: true,
-          sameSite: 'strict',
+          sameSite: 'lax',
           path: '/',
           expires,
         });
@@ -182,7 +187,7 @@ export async function startShare(
       }
       return;
     }
-    if (!pairings.accepts(req.headers.cookie)) {
+    if (!paired) {
       res.status(403).end();
       return;
     }

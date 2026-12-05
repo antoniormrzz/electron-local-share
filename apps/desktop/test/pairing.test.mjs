@@ -34,9 +34,15 @@ test('one-use invites protect all resources and remembered cookies survive a roo
       const r = await fetch(server.pairingUrl, { redirect: 'manual' });
       assert.equal(r.status, 303);
       assert.equal(r.headers.get('location'), '/');
+      assert.match(r.headers.get('set-cookie'), /SameSite=Lax/i);
       cookies.push(r.headers.get('set-cookie').split(';')[0]);
     }
     assert.equal((await fetch(invite)).status, 403);
+    const fresh = server.pairingUrl;
+    const reopened = await fetch(invite, { redirect: 'manual', headers: { cookie: cookies[0] } });
+    assert.equal(reopened.status, 303);
+    assert.equal(reopened.headers.get('set-cookie'), null);
+    assert.equal(server.pairingUrl, fresh);
     await server.stop();
     server = await startShare(second, 0, temp, '127.0.0.1', new Pairings(temp));
     for (const cookie of cookies)
