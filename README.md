@@ -20,7 +20,7 @@ If the camera preview opens an empty page, use **Copy pairing URL** and open the
 - **Network connection and port.** Stop sharing before changing the folder, port, or adapter. Leave **Network connection** on **Automatic**, or select the interface with the Wi-Fi or Ethernet address your visitors can reach. Select **Save connection settings**, return to the main screen, and start sharing again. Use the displayed address if it changed.
 - **Remember or revoke access.** Changing the shared folder keeps your paired browsers. To choose who can see the next folder, use **Reset connections** in Settings. Confirm to disconnect everyone and invalidate their remembered access, then share the fresh QR code. Givetron remembers up to 32 browser sessions, each for up to a year.
 - **Tray and login.** Closing the desktop window keeps sharing running. Use the Givetron tray or menu bar icon to see the sharing status, reopen the window, start or stop sharing, or quit. Turn on **Start at login** in the installed app to launch it when you sign in. Sharing starts off each time the app launches.
-- **End a session.** Select **Stop sharing** to disconnect viewers and cut off active streams and transfers. Browsers you’ve paired can reconnect when you share again. The connection uses local HTTP, so choose a network you trust.
+- **End a session.** Select **Stop sharing** to disconnect viewers and cut off active streams and transfers. Browsers you’ve paired can reconnect when you share again. The connection uses local HTTP, so choose a network you trust. If the selected connection disappears, Givetron switches to **Automatic**. If the active sharing address disappears, sharing stops. Start again to get the new URL and QR code.
 
 ## Browse, search and download
 
@@ -96,6 +96,8 @@ Turn on **Settings → Allow text editing** on the desktop to let paired visitor
 Tap **Save**, or press **Ctrl+S** or **Command+S**, to write the file and return to reading. A new file first appears in the folder when saved. Choose an unused name. Only one tab can edit a file at a time. Other visitors can read or download the last saved version.
 
 If Wi-Fi drops, keep the tab open. Your unsaved draft stays in its memory. The host releases an abandoned lock after 30 seconds. When the connection returns, editing resumes if the file is unchanged and available. If another visitor is editing, use **Try editing again** after they finish. If the file changed, choose **Save as a copy** or **Reload latest**. You can also copy your draft if editing becomes unavailable. Reloading or closing the tab loses unsaved text.
+
+A file marked **Restricted file** has an unverified identity or multiple hard links. Givetron withholds its contents and previews. See the [desktop security review](docs/SECURITY-REVIEW.md) for the tested boundaries and platform limits.
 
 ## Choose what visitors can change
 

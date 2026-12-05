@@ -219,9 +219,13 @@ export async function startShare(
   }
   const app = express();
   app.disable('x-powered-by');
+  // The LAN response must never include Express development stack traces.
+  app.set('env', 'production');
   app.use((_req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Cross-Origin-Resource-Policy': 'same-origin',
       'Referrer-Policy': 'no-referrer',
       'Cache-Control': 'no-store',
     });

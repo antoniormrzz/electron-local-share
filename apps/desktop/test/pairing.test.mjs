@@ -43,6 +43,15 @@ test('one-use invites protect all resources and remembered cookies survive a roo
     assert.equal(reopened.status, 303);
     assert.equal(reopened.headers.get('set-cookie'), null);
     assert.equal(server.pairingUrl, fresh);
+    assert.equal(reopened.headers.get('x-frame-options'), 'DENY');
+    const malformed = await fetch(server.url + '/api/document-lease', {
+      method: 'POST',
+      headers: { cookie: cookies[0], origin: server.url, 'content-type': 'application/json' },
+      body: '{',
+    });
+    assert.equal(malformed.status, 400);
+    const body = await malformed.text();
+    assert(!body.includes(process.cwd()) && !body.includes('SyntaxError'));
     await server.stop();
     server = await startShare(second, 0, temp, '127.0.0.1', new Pairings(temp));
     for (const cookie of cookies)
