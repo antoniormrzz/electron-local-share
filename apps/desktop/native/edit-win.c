@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <limits.h>
+#include <stdio.h>
 #ifndef FILE_OPEN_REPARSE_POINT
 #define FILE_OPEN_REPARSE_POINT 0x00200000
 #endif
@@ -43,7 +44,7 @@ static uint64_t index_of(BY_HANDLE_FILE_INFORMATION *info) {
 }
 
 int wmain(int argc, wchar_t **argv) {
-    if ((argc != 7 && argc != 8) || (argc == 8 && !part_ok(argv[7]))) return 2;
+    if ((argc != 7 && argc != 8 && argc != 10) || (argc == 8 && !part_ok(argv[7]))) return 2;
     BY_HANDLE_FILE_INFORMATION info;
     HANDLE parent = CreateFileW(argv[1], FILE_TRAVERSE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
         NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, NULL);
@@ -52,6 +53,7 @@ int wmain(int argc, wchar_t **argv) {
         (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
         info.dwVolumeSerialNumber != _wcstoui64(argv[2], NULL, 10) ||
         index_of(&info) != _wcstoui64(argv[3], NULL, 10)) return 2;
+    HANDLE root = parent;
     wchar_t *leaf = argv[4], *slash;
     while ((slash = wcschr(leaf, L'/'))) {
         *slash = 0;
@@ -62,6 +64,39 @@ int wmain(int argc, wchar_t **argv) {
         leaf = slash + 1;
     }
     if (!part_ok(leaf)) return 2;
+    if (argc == 7 && !wcscmp(argv[6], L"stage")) {
+        if (parent != root || wcsncmp(leaf, L".givetron-upload-", 17)) return 2;
+        UNICODE_STRING part;
+        RtlInitUnicodeString(&part, leaf);
+        OBJECT_ATTRIBUTES attributes;
+        InitializeObjectAttributes(&attributes, &part, OBJ_CASE_INSENSITIVE, root, NULL);
+        IO_STATUS_BLOCK status;
+        HANDLE stage;
+        if (NtCreateFile(&stage, DELETE | GENERIC_WRITE | FILE_READ_ATTRIBUTES | SYNCHRONIZE, &attributes,
+            &status, NULL, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_CREATE,
+            FILE_NON_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0) < 0 ||
+            !GetFileInformationByHandle(stage, &info)) return 2;
+        printf("%llu\n", (unsigned long long)index_of(&info));
+        fflush(stdout);
+        char confirmed;
+        DWORD count, written;
+        if (!ReadFile(GetStdHandle(STD_INPUT_HANDLE), &confirmed, 1, &count, NULL) || count != 1 || confirmed != 'W') {
+            FILE_DISPOSITION_INFO disposition = {TRUE};
+            SetFileInformationByHandle(stage, FileDispositionInfo, &disposition, sizeof(disposition));
+            return 2;
+        }
+        char buffer[65536];
+        for (;;) {
+            if (!ReadFile(GetStdHandle(STD_INPUT_HANDLE), buffer, sizeof(buffer), &count, NULL)) {
+                if (GetLastError() == ERROR_BROKEN_PIPE) break;
+                return 2;
+            }
+            if (!count) break;
+            if (!WriteFile(stage, buffer, count, &written, NULL) || written != count)
+                return GetLastError() == ERROR_DISK_FULL ? 5 : 2;
+        }
+        return FlushFileBuffers(stage) ? 0 : 2;
+    }
     if (argc == 7 && !wcscmp(argv[6], L"mkdir")) {
         if (index_of(&info) != _wcstoui64(argv[5], NULL, 10)) return 2;
         UNICODE_STRING part;
@@ -77,31 +112,39 @@ int wmain(int argc, wchar_t **argv) {
         CloseHandle(directory);
         return 0;
     }
-    HANDLE file = lock_child(parent, leaf, DELETE, &info);
+    int publishing = argc == 10;
+    if (publishing && (wcscmp(argv[6], L"publish") || !part_ok(argv[7]) ||
+        wcsncmp(argv[7], L".givetron-upload-",17) || index_of(&info) != _wcstoui64(argv[5],NULL,10))) return 2;
+    HANDLE file = lock_child(publishing ? root : parent, publishing ? argv[7] : leaf, DELETE, &info);
     if (file == INVALID_HANDLE_VALUE || info.dwVolumeSerialNumber != _wcstoui64(argv[2], NULL, 10) ||
-        index_of(&info) != _wcstoui64(argv[5], NULL, 10)) return 2;
+        index_of(&info) != _wcstoui64(argv[publishing ? 8 : 5], NULL, 10)) return 2;
+    if (publishing && (info.nNumberOfLinks != 1 || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+        (((uint64_t)info.nFileSizeHigh << 32) | info.nFileSizeLow) != _wcstoui64(argv[9], NULL, 10))) return 2;
     if (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
         FILE_ATTRIBUTE_TAG_INFO tag;
         if (!GetFileInformationByHandleEx(file, FileAttributeTagInfo, &tag, sizeof(tag)) ||
             (tag.ReparseTag != IO_REPARSE_TAG_SYMLINK && tag.ReparseTag != IO_REPARSE_TAG_MOUNT_POINT)) return 2;
     } else if (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) return 2;
     FILE_BASIC_INFO basic;
-    if (!GetFileInformationByHandleEx(file, FileBasicInfo, &basic, sizeof(basic)) ||
-        (basic.ChangeTime.QuadPart - 116444736000000000LL) * 100 != _wcstoi64(argv[6], NULL, 10)) return 2;
+    if (!publishing && (!GetFileInformationByHandleEx(file, FileBasicInfo, &basic, sizeof(basic)) ||
+        (basic.ChangeTime.QuadPart - 116444736000000000LL) * 100 != _wcstoi64(argv[6], NULL, 10))) return 2;
     if (argc == 7) {
         FILE_DISPOSITION_INFO disposition = { TRUE };
         return SetFileInformationByHandle(file, FileDispositionInfo, &disposition, sizeof(disposition)) ? 0 : 2;
     }
     // FileRenameInformation supports a relative destination with RootDirectory.
-    DWORD bytes = (DWORD)(wcslen(argv[7]) * sizeof(wchar_t));
+    const wchar_t *target = publishing ? leaf : argv[7];
+    DWORD bytes = (DWORD)(wcslen(target) * sizeof(wchar_t));
     DWORD size = sizeof(FILE_RENAME_INFO) + bytes;
     FILE_RENAME_INFO *rename = calloc(1, size);
     if (!rename) return 2;
     rename->RootDirectory = parent;
     rename->FileNameLength = bytes;
-    memcpy(rename->FileName, argv[7], bytes);
+    memcpy(rename->FileName, target, bytes);
     IO_STATUS_BLOCK status;
     typedef NTSTATUS (NTAPI *SetInfo)(HANDLE, PIO_STATUS_BLOCK, PVOID, ULONG, ULONG);
     SetInfo set_info = (SetInfo)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtSetInformationFile");
-    return set_info && set_info(file, &status, rename, size, 10) >= 0 ? 0 : 2;
+    if (!set_info) return 3;
+    NTSTATUS result = set_info(file, &status, rename, size, 10);
+    return result >= 0 ? 0 : result == (NTSTATUS)0xC0000035L ? 4 : 2;
 }

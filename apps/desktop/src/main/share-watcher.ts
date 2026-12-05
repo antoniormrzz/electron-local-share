@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { privateUploadName } from '@givetron/protocol';
 import { watch } from 'chokidar';
 
 // Events only invalidate listings. Each viewer asks the ordinary authorized
@@ -16,7 +18,8 @@ export function watchShare(root: string, device: number, changed: () => void) {
   const watcher = watch(root, {
     ignoreInitial: true,
     followSymlinks: false,
-    ignored: (_path, info) => !!info?.isDirectory() && info.dev !== device,
+    ignored: (entry, info) =>
+      privateUploadName(path.basename(entry)) || (!!info?.isDirectory() && info.dev !== device),
   });
   watcher.on('all', invalidate).once('ready', invalidate);
   watcher.on('error', () => {

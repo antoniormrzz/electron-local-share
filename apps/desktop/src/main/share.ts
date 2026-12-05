@@ -1,7 +1,9 @@
 import { Pairings, newInvite } from './pairings.ts';
 import { createHmac, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { portableName } from '@givetron/protocol';
+import { installUploads, type UploadOptions } from './uploads.ts';
+import { UploadStages } from './upload-stage.ts';
+import { portableName, privateUploadName } from '@givetron/protocol';
 import { watchShare } from './share-watcher.ts';
 import { constants, lstatSync } from 'node:fs';
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises';
@@ -108,6 +110,7 @@ export async function startShare(
     'apps/desktop/resources',
     process.platform === 'win32' ? 'givetron-edit.exe' : 'givetron-edit',
   ),
+  uploadOptions: UploadOptions = {},
 ) {
   const selected = await lstat(folder);
   if (!selected.isDirectory()) throw new Error('Choose an available folder in Settings.');
@@ -137,7 +140,12 @@ export async function startShare(
       throw new Error('Folder changed');
   }
   function visible(name: string) {
-    return safeName(name) && !name.includes('\\') && !(policy.hideDotfiles && name.startsWith('.'));
+    return (
+      safeName(name) &&
+      !privateUploadName(name) &&
+      !name.includes('\\') &&
+      !(policy.hideDotfiles && name.startsWith('.'))
+    );
   }
   async function directory(relative: unknown) {
     await checkRoot();
@@ -337,6 +345,14 @@ export async function startShare(
       throw new Error();
     return info.ino.toString();
   }
+  const uploads = installUploads(app, {
+    ...uploadOptions,
+    stages: new UploadStages(root, rootId.dev, rootId.ino, editHelper, uploadOptions.profile),
+    authorize: (req) => mayWrite(req, 'upload'),
+    visible,
+    destination,
+    changed,
+  });
   app.post(
     '/api/folders',
     (req, res, next) => {
@@ -569,6 +585,9 @@ export async function startShare(
   app.use(express.static(assets, { index: false, redirect: false }));
   app.use((_req, res) => res.sendStatus(404));
   const server = createServer(app);
+  // Large uploads use an inactivity timeout while streaming.
+  server.requestTimeout = 0;
+  server.setTimeout(60_000);
   let policy = { ...initialPolicy };
   let revision = 0;
   const live = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
@@ -669,6 +688,7 @@ export async function startShare(
   return {
     url: origin,
     setPolicy(next: ViewerPolicy) {
+      if (policy.upload && !next.upload) void uploads.reset();
       policy = { ...next };
       revision++;
       broadcast();
@@ -677,6 +697,7 @@ export async function startShare(
       return origin + '/?token=' + invite;
     },
     reset() {
+      void uploads.reset();
       pairings.reset();
       invite = newInvite();
       disconnect();
@@ -691,7 +712,7 @@ export async function startShare(
       clearTimeout(lockNotice);
       disconnect();
       live.close();
-      await Promise.all([closing, closeWatch()]);
+      await Promise.all([closing, closeWatch(), uploads.reset()]);
     },
   };
 }

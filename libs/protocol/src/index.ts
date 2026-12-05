@@ -78,3 +78,44 @@ export function portableName(value: unknown): value is string {
     !/^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³]) *(?:\.|$)/iu.test(value)
   );
 }
+
+export const uploadLimits = { files: 100, bytes: 5_000_000_000 };
+export interface UploadEntry {
+  name: string;
+  size: number;
+}
+export function selectionError(files: readonly UploadEntry[], limits = uploadLimits) {
+  if (!files.length || files.length > limits.files)
+    return 'Choose between 1 and ' + limits.files + ' files.';
+  let total = 0;
+  for (const file of files) {
+    if (!Number.isSafeInteger(file?.size) || file.size < 0 || file.size > limits.bytes)
+      return 'A file exceeds the size limit.';
+    total += file.size;
+  }
+  return total > limits.bytes ? 'The selection exceeds the total size limit.' : '';
+}
+
+export const privateUploadName = (name: string) =>
+  name.toLowerCase().startsWith('.givetron-upload-');
+
+export function uploadNames(name: string): string[] {
+  if (!portableName(name) || privateUploadName(name)) return [];
+  const split = name.lastIndexOf('.');
+  const ext = split > 0 ? name.slice(split) : '';
+  const stem = split > 0 ? name.slice(0, split) : name;
+  const result = [name];
+  for (let i = 1; i < 20; i++) {
+    const chars = Array.from(stem);
+    let suffix = ' (' + i + ')';
+    if (!portableName(chars[0] + suffix + ext)) suffix = '~' + i;
+    while (chars.length && !portableName(chars.join('') + suffix + ext)) chars.pop();
+    const candidate = chars.length
+      ? chars.join('') + suffix + ext
+      : Array.from('abcdefghijklmnopqrstuvwxyz0123456789', (c) => c + ext).find(
+          (n) => !result.includes(n),
+        )!;
+    if (portableName(candidate) && !result.includes(candidate)) result.push(candidate);
+  }
+  return result;
+}

@@ -166,7 +166,11 @@ app
       return state;
     });
     handle('share:policy', async (key, value) => {
-      if (typeof key !== 'string' || !Object.hasOwn(defaultPolicy, key) || typeof value !== 'boolean')
+      if (
+        typeof key !== 'string' ||
+        !Object.hasOwn(defaultPolicy, key) ||
+        typeof value !== 'boolean'
+      )
         throw new Error('Invalid permission.');
       const policy = { ...defaultPolicy, ...state.settings.policy, [key]: value };
       const settings = { ...state.settings, policy };
@@ -223,6 +227,7 @@ app
             app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources'),
             process.platform === 'win32' ? 'givetron-edit.exe' : 'givetron-edit',
           ),
+          { profile: userData },
         );
         state.url = listener.url;
         publish();

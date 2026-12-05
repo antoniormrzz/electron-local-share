@@ -44,7 +44,7 @@ static int confine(int root, const char *path) {
     return sandbox_init(profile, 0, NULL);
 #else
     (void)path;
-    __u64 rights = LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_MAKE_REG |
+    __u64 rights = LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_MAKE_REG |
                    LANDLOCK_ACCESS_FS_MAKE_DIR | LANDLOCK_ACCESS_FS_MAKE_SYM | LANDLOCK_ACCESS_FS_REFER;
     struct landlock_ruleset_attr rules = { .handled_access_fs = rights };
     int set = syscall(SYS_landlock_create_ruleset, &rules, sizeof(rules), 0);
@@ -69,7 +69,7 @@ static int open_folder(int parent, const char *name) {
 
 int main(int argc, char **argv) {
     // root, root device, root inode, relative source, leaf inode, change ns, new basename
-    if ((argc != 7 && argc != 8) || (argc == 8 && !valid_part(argv[7]))) return 2;
+    if ((argc != 7 && argc != 8 && argc != 10) || (argc == 8 && !valid_part(argv[7]))) return 2;
     int root = open(argv[1], O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
     struct stat base, item;
     if (root < 0 || fstat(root, &base) || (uintmax_t)base.st_dev != strtoumax(argv[2], NULL, 10) ||
@@ -86,6 +86,47 @@ int main(int argc, char **argv) {
         parent = next;
         leaf = slash + 1;
     }
+    if (argc == 7 && !strcmp(argv[6], "stage")) {
+        if (parent != root || !valid_part(leaf) || strncmp(leaf, ".givetron-upload-", 17)) return 2;
+        int fd = openat(root, leaf, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+        if (fd < 0 || fstat(fd, &item)) return errno == ENOSPC ? 5 : 2;
+        printf("%" PRIuMAX "\n", (uintmax_t)item.st_ino);
+        fflush(stdout);
+        char confirmed;
+        if (read(STDIN_FILENO, &confirmed, 1) != 1 || confirmed != 'W') {
+            struct stat now;
+            if (!fstatat(root, leaf, &now, AT_SYMLINK_NOFOLLOW) && now.st_dev == item.st_dev && now.st_ino == item.st_ino)
+                unlinkat(root, leaf, 0);
+            return 2;
+        }
+        char buffer[65536];
+        ssize_t count;
+        while ((count = read(STDIN_FILENO, buffer, sizeof(buffer))) > 0) {
+            ssize_t sent = 0;
+            while (sent < count) {
+                ssize_t n = write(fd, buffer + sent, count - sent);
+                if (n <= 0) return errno == ENOSPC ? 5 : 2;
+                sent += n;
+            }
+        }
+        if (count < 0 || fsync(fd) || close(fd)) return errno == ENOSPC ? 5 : 2;
+        return 0;
+    }
+    if (argc == 10 && !strcmp(argv[6], "publish")) {
+        const char *stage = argv[7];
+        if (!valid_part(leaf) || !valid_part(stage) || strncmp(stage, ".givetron-upload-", 17) ||
+            fstat(parent, &item) || (uintmax_t)item.st_ino != strtoumax(argv[5], NULL, 10) ||
+            fstatat(root, stage, &item, AT_SYMLINK_NOFOLLOW) || !S_ISREG(item.st_mode) || item.st_nlink != 1 ||
+            (uintmax_t)item.st_ino != strtoumax(argv[8], NULL, 10) || item.st_size != strtoll(argv[9], NULL, 10)) return 2;
+#ifdef __APPLE__
+        int result = renameatx_np(root, stage, parent, leaf, RENAME_EXCL);
+#else
+        int result = syscall(SYS_renameat2, root, stage, parent, leaf, RENAME_NOREPLACE);
+#endif
+        if (!result) return 0;
+        return errno == EEXIST || errno == ENOTEMPTY ? 4 : 2;
+    }
+    if (argc == 10) return 2;
     if (argc == 7 && !strcmp(argv[6], "mkdir")) {
         if (!valid_part(leaf) || fstat(parent, &item) || (uintmax_t)item.st_ino != strtoumax(argv[5], NULL, 10)) return 2;
         if (!mkdirat(parent, leaf, 0755)) return 0;
