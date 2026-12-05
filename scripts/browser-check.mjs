@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { checkUploads } from './check-uploads.mjs';
 import { checkImages } from './check-images.mjs';
+import { checkSubtitles } from './check-subtitles.mjs';
 import { checkMusic } from './check-music.mjs';
 import { checkSettings } from './check-settings.mjs';
 import { chromium } from 'playwright-core';
@@ -193,6 +194,7 @@ try {
   await crumbs.waitFor({ state: 'hidden' });
   await checkImages(page, folder, server);
   await checkUploads(page, folder, server);
+  await checkSubtitles(page, folder, server);
   await checkMusic(page, folder, server);
   if (!resources) await checkSettings(browser);
   await page.goto(server.pairingUrl);
@@ -200,8 +202,25 @@ try {
   await page.locator('.file').filter({ hasText: 'Apple renamed.mp3' }).click();
   const music = page.getByRole('region', { name: 'Music player' });
   await music.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+  const captionsPage = await browser.newPage();
+  await captionsPage.goto(server.url + '/files?dir=Captions');
+  await captionsPage.locator('.file').filter({ hasText: 'Film.webm' }).click();
+  await captionsPage.locator('.player video').evaluate((v) => {
+    v.pause();
+    v.currentTime = 0.2;
+  });
+  await captionsPage.getByRole('button', { name: 'Subtitles', exact: true }).click();
+  await captionsPage
+    .getByRole('dialog', { name: 'Subtitles' })
+    .getByRole('button', { name: 'Turkish', exact: true })
+    .click();
+  await captionsPage.waitForFunction(
+    () => document.querySelector('.player video')?.textTracks[0]?.activeCues?.[0]?.text === 'Yeni',
+  );
   await server.stop();
   server = undefined;
+  await captionsPage.locator('.player').waitFor({ state: 'hidden' });
+  await captionsPage.close();
   await music.waitFor({ state: 'hidden' });
   assert.equal(await page.locator('audio').count(), 0);
   console.log('Headless browser check passed.');

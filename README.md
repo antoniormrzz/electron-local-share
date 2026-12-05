@@ -10,6 +10,8 @@ Browse subfolders, search the current folder, and preview supported images and v
 
 Tap a song to start the folder music player. The queue follows the full source folder in its displayed order and updates as files change. You can search or browse elsewhere while listening. Expand the bottom player for seeking, previous, shuffle and repeat. Starting a video closes the music queue.
 
+Use **CC** in the video player to select subtitles. Place `Movie.srt`, `Movie.en.srt`, or `Movie.tr.vtt` beside `Movie.mp4`, or choose **Open subtitle file…** to use a private file from your device. Each browser remembers the language you choose or an explicit Off. Subtitle files can be up to 4 MiB.
+
 Tap a photo to open the folder slideshow. Swipe or use the arrows to move between images. Play advances every five seconds and loops through the folder while your music continues.
 
 Enable **Allow uploads** or **Allow new folders** in desktop Settings to give paired browsers those actions. Select up to 100 files and 5 GB per upload batch. The review sheet keeps its original destination while you browse. Saved files appear automatically. Matching filenames receive a numbered suffix.

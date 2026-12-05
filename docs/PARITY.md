@@ -1,5 +1,11 @@
 # Givetron verification
 
+## 2.4 local subtitle checks
+
+Generated SRT and WebVTT fixtures cover folder matching, preference fallback, multiline cues, encoding, timing, cancellation, and the 4 MiB limit. The two-browser check inspects the native text track and its active cue during playback and after seeking. It also exercises independent language choices, private device files, watcher updates, malformed subtitles, delayed reads, and teardown on reconnect, Reset, and Stop.
+
+Physical iOS Safari and Android Chrome fullscreen captions and native file pickers remain unverified.
+
 ## 2.3 images, uploads and new folders
 
 All 36 automated tests passed on macOS. The native writer and folder helper used disposable shares. Cases included concurrent name collisions, independent permissions, interrupted uploads, private staging recovery, a replaced destination, and exact count and byte boundaries. The 5 GB limit was checked arithmetically and with reduced limits on real streams.
