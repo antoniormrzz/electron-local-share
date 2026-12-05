@@ -88,7 +88,7 @@ try {
   }, share);
   await owner.getByRole('button', { name: 'Choose folder' }).click();
   await owner.getByRole('button', { name: 'Save connection settings' }).click();
-  await owner.getByRole('button', { name: 'Share', exact: true }).click();
+  await owner.getByRole('button', { name: 'Back', exact: true }).click();
   const occupied = createServer((socket) => socket.end());
   await new Promise((resolve, reject) =>
     occupied.once('error', reject).listen(port, lanAddress(), resolve),
@@ -121,7 +121,7 @@ try {
     });
   await owner.getByRole('button', { name: 'Settings', exact: true }).click();
   assert(await owner.getByLabel('Sharing port').isDisabled());
-  await owner.getByRole('button', { name: 'Share', exact: true }).click();
+  await owner.getByRole('button', { name: 'Back', exact: true }).click();
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
   assert.equal(
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()),

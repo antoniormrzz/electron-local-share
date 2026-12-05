@@ -1,4 +1,5 @@
 :root {
+  scrollbar-gutter: stable;
   color-scheme: dark;
   --ink: #f4f2ea;
   --muted: #b4b9a9;
@@ -464,4 +465,22 @@ form h2 {
   border-radius: 7px;
   box-shadow: 0 4px 18px #0006;
   pointer-events: none;
+}
+
+.navigation-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+  color: var(--ink);
+}
+.navigation-icon svg {
+  width: 23px;
+  height: 23px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }

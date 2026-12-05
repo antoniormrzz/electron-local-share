@@ -108,18 +108,22 @@ export default function Desktop() {
         </div>
         <nav aria-label="Desktop">
           <button
+            className="navigation-icon"
             disabled={busy}
-            aria-current={view === 'share' ? 'page' : undefined}
-            onClick={() => changeView('share')}
+            aria-label={view === 'share' ? 'Settings' : 'Back'}
+            title={view === 'share' ? 'Settings' : 'Back'}
+            onClick={() => changeView(view === 'share' ? 'settings' : 'share')}
           >
-            Share
-          </button>
-          <button
-            disabled={busy}
-            aria-current={view === 'settings' ? 'page' : undefined}
-            onClick={() => changeView('settings')}
-          >
-            Settings
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              {view === 'share' ? (
+                <>
+                  <path d="M10 3h4l.6 2.2 1.6.9 2.2-.6 2 3.5-1.6 1.6v2.8l1.6 1.6-2 3.5-2.2-.6-1.6.9L14 21h-4l-.6-2.2-1.6-.9-2.2.6-2-3.5 1.6-1.6v-2.8L3.6 9l2-3.5 2.2.6 1.6-.9z" />
+                  <circle cx="12" cy="12" r="3" />
+                </>
+              ) : (
+                <path d="m10 5-7 7 7 7M3 12h18" />
+              )}
+            </svg>
           </button>
         </nav>
       </header>

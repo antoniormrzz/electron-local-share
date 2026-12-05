@@ -35,6 +35,7 @@ export async function checkSettings(browser) {
       },
     };
   });
+  await page.setViewportSize({ width: 848, height: 640 });
   await page.clock.install();
   await page.goto('http://desktop.test/');
   const button = (name) => page.getByRole('button', { name, exact: true });
@@ -43,7 +44,14 @@ export async function checkSettings(browser) {
   await button('Copy pairing URL').waitFor();
   await page.clock.fastForward(2000);
   await button('Copy URL').waitFor();
+  // Force a classic scrollbar even on desktops configured to use overlays.
+  await page.addStyleTag({ content: '::-webkit-scrollbar { width: 16px; }' });
+  const scrolls = () => page.evaluate(() => document.documentElement.scrollHeight > innerHeight);
+  assert.equal(await scrolls(), false);
+  const settingsPosition = await button('Settings').boundingBox();
   await button('Settings').click();
+  assert.equal(await scrolls(), true);
+  assert.deepEqual(await button('Back').boundingBox(), settingsPosition);
   assert.equal(await page.getByRole('switch').count(), 4);
   const form = page.getByRole('form', { name: 'Connection settings' });
   assert(await form.getByRole('button', { name: 'Save connection settings' }).isDisabled());
@@ -59,5 +67,7 @@ export async function checkSettings(browser) {
   assert.equal(await page.getByLabel('Sharing port').inputValue(), '4000');
   await page.clock.fastForward(4300);
   assert.equal(await page.locator('.toast').count(), 0);
+  await button('Back').click();
+  await button('Settings').waitFor();
   await page.close();
 }
