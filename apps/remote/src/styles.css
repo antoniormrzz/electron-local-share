@@ -449,3 +449,56 @@ footer svg {
   margin: 4px 0;
   color: var(--muted);
 }
+.image-viewer[open] {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom);
+  border: 0;
+  border-radius: 0;
+  background: #141611;
+  color: #fafaf4;
+}
+.image-viewer::backdrop {
+  background: #141611;
+}
+.photo-toolbar,
+.photo-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+}
+.photo-toolbar strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.photo-controls {
+  justify-content: center;
+}
+.photo-frame {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+.photo-frame img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.image-viewer .icon-button {
+  color: inherit;
+}
+.image-viewer .icon-button:hover {
+  background: #394031;
+}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile, rm, copyFile, readdir, rename, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { checkImages } from './check-images.mjs';
 import { checkMusic } from './check-music.mjs';
 import { checkSettings } from './check-settings.mjs';
 import { chromium } from 'playwright-core';
@@ -189,6 +190,7 @@ try {
   await crumbs.getByText(longName, { exact: true }).waitFor();
   await page.getByRole('link', { name: 'Givetron', exact: true }).click();
   await crumbs.waitFor({ state: 'hidden' });
+  await checkImages(page, folder, server);
   await checkMusic(page, folder, server);
   if (!resources) await checkSettings(browser);
   await page.goto(server.pairingUrl);

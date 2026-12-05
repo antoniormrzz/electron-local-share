@@ -4,6 +4,7 @@ import { isMusic, type Song } from './music-queue';
 import Icon from './Icon';
 import Player from './Player';
 import EntryActions from './EntryActions';
+import ImageViewer from './ImageViewer';
 import Thumbnail from './Thumbnail';
 import { useConnection } from './use-connection';
 import { useEffect, useState } from 'react';
@@ -129,6 +130,7 @@ function FileViewer({
   selectSong: (file: Song, all: SharedFile[]) => void;
   stopMusic: () => void;
 }) {
+  const [photo, setPhoto] = useState<SharedFile | null>(null);
   const [video, setVideo] = useState<SharedFile | null>(null);
   const { files, phase, retry, recheck } = useListing(dir, revision);
   const [query, setQuery] = useState('');
@@ -179,6 +181,13 @@ function FileViewer({
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
+      {photo && (
+        <ImageViewer
+          files={phase === 'error' ? [] : files}
+          start={photo}
+          close={() => setPhoto(null)}
+        />
+      )}
       {video && <Player key={video.version} file={video} close={() => setVideo(null)} />}
       {phase === 'loading' ? (
         <p role="status">Loading files…</p>
@@ -214,10 +223,13 @@ function FileViewer({
                       !e.ctrlKey &&
                       !e.shiftKey &&
                       !e.altKey &&
-                      (file.media === 'video' || playable(file))
+                      (file.preview === 'image' || file.media === 'video' || playable(file))
                     ) {
                       e.preventDefault();
-                      if (playable(file)) {
+                      if (file.preview === 'image') {
+                        setVideo(null);
+                        setPhoto(file);
+                      } else if (playable(file)) {
                         setVideo(null);
                         selectSong(file, files);
                       } else {

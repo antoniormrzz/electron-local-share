@@ -524,8 +524,7 @@ export async function startShare(
       const parts = relative.split('/');
       const name = parts.pop()!;
       const type = inlineType(name);
-      if (!visible(name) || !(type?.startsWith('video/') || type?.startsWith('audio/')))
-        throw new Error();
+      if (!visible(name) || !type?.match(/^(video|audio|image)\//)) throw new Error();
       const parent = await directory(parts.join('/'));
       // Validate the listed entry and install the lock in one event-loop turn,
       // serialized with the final check and native edit in the mutation handler.
