@@ -263,6 +263,10 @@ app
         publish();
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'EADDRNOTAVAIL') {
+          await refreshNetwork();
+          throw new Error('The network changed. Start sharing again on the available connection.');
+        }
         if (code === 'EADDRINUSE')
           throw new Error('Port is in use. Close the other app or change the port in Settings.');
         if (['ENOENT', 'ENOTDIR', 'EACCES'].includes(code ?? ''))

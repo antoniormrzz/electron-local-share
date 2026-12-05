@@ -59,7 +59,9 @@ export default function Desktop() {
     const timer = setTimeout(() => setNotice(null), 4200);
     return () => clearTimeout(timer);
   }, [notice]);
-  const [adapter, setAdapter] = useState('');
+  const [adapterDraft, setAdapterDraft] = useState<string | null>(null);
+  const preferred = adapterDraft ?? state?.settings.adapter;
+  const adapter = state?.adapters?.some((a) => a.name === preferred) ? (preferred ?? '') : '';
   const [port, setPort] = useState('');
   const [folder, setFolder] = useState('');
   useEffect(() => {
@@ -79,8 +81,8 @@ export default function Desktop() {
         .then((next) => {
           if (!active) return;
           setState(next);
-          setAdapter((previous) =>
-            next.adapters?.some((a) => a.name === previous) ? previous : '',
+          setAdapterDraft((previous) =>
+            previous && !next.adapters?.some((a) => a.name === previous) ? '' : previous,
           );
         })
         .catch((error) => {
@@ -117,9 +119,8 @@ export default function Desktop() {
   function changeView(next: typeof view) {
     setMessage('');
     if (state) {
-      setAdapter(state.settings.adapter ?? '');
+      setAdapterDraft(null);
       setPort(String(state.settings.port));
-
       setFolder(state.settings.folder);
     }
     setView(next);
@@ -284,6 +285,7 @@ export default function Desktop() {
               e.preventDefault();
               void perform(async () => {
                 setState(await window.givetron.save(Number(port), folder, adapter));
+                setAdapterDraft(null);
                 setNotice({
                   text:
                     folder !== state.settings.folder
@@ -332,7 +334,11 @@ export default function Desktop() {
                 onChange={(e) => setPort(e.target.value)}
               />
               <label htmlFor="adapter">Network connection</label>
-              <select id="adapter" value={adapter} onChange={(e) => setAdapter(e.target.value)}>
+              <select
+                id="adapter"
+                value={adapter}
+                onChange={(e) => setAdapterDraft(e.target.value)}
+              >
                 <option value="">Automatic</option>
                 {state.adapters
                   ?.filter((a, i, all) => all.findIndex((b) => b.name === a.name) === i)

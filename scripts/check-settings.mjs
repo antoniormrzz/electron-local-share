@@ -15,13 +15,25 @@ export async function checkSettings(browser) {
   });
   await page.addInitScript(() => {
     const state = {
-      settings: { folder: '/Shared/Studio', port: 3000 },
+      settings: { folder: '/Shared/Studio', port: 3000, adapter: 'en0' },
+      adapters: [
+        { name: 'en0', address: '192.0.2.1' },
+        { name: 'en1', address: '192.0.2.2' },
+      ],
       url: 'http://192.0.2.1:3000',
       pairingUrl: 'http://192.0.2.1:3000/?token=demo',
       issue: null,
     };
+    window.changeWiredAddress = () => {
+      state.adapters[0].address = '192.0.2.10';
+      state.settings.adapter = '';
+    };
+    window.disconnectWired = () => {
+      state.adapters.shift();
+      state.settings.adapter = '';
+    };
     window.givetron = {
-      state: async () => state,
+      state: async () => structuredClone(state),
       onState: () => () => {},
       copy: async () => {},
       reset: async () => state,
@@ -63,6 +75,16 @@ export async function checkSettings(browser) {
   assert.equal(await page.locator('.toast').count(), 0);
   await button('Stop sharing').click();
   await page.getByLabel('Sharing port').fill('4000');
+  assert.equal(await page.getByLabel('Network connection').inputValue(), 'en0');
+  await page.evaluate(() => window.changeWiredAddress());
+  await page.clock.fastForward(2100);
+  await page.waitForFunction(() => document.querySelector('#adapter').value === '');
+  await page.getByLabel('Network connection').selectOption('en0');
+  await page.evaluate(() => window.disconnectWired());
+  await page.clock.fastForward(2100);
+  await page.waitForFunction(() => document.querySelector('#adapter').value === '');
+  assert.equal(await page.getByLabel('Sharing port').inputValue(), '4000');
+  assert.equal(await page.getByRole('option', { name: /unavailable|en0/ }).count(), 0);
   await button('Save connection settings').click();
   await page.getByText('Connection settings saved.').waitFor();
   assert.equal(await page.getByLabel('Sharing port').inputValue(), '4000');
