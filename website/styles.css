@@ -382,3 +382,324 @@ footer > span {
     column-gap: 16px;
   }
 }
+
+/* Feature spreads */
+.features {
+  --panel: #20241d;
+}
+.intro {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  align-items: end;
+  gap: clamp(1.5rem, 5vw, 5rem);
+  margin: 0 0 2.4rem;
+}
+.intro h2 {
+  font-size: clamp(2.6rem, 5vw, 4.9rem);
+  text-wrap: balance;
+}
+.intro p,
+.story p,
+.panel-copy p,
+.electremote p,
+.guide-lead {
+  color: var(--muted);
+  max-width: 49ch;
+  line-height: 1.65;
+}
+.story,
+.feature-panel {
+  border: 1px solid var(--rule);
+  background: var(--panel);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.story {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: center;
+}
+.story > div:not(.note-art),
+.panel-copy {
+  padding: clamp(1.35rem, 3vw, 2.9rem);
+}
+.story h3,
+.feature-panel h3 {
+  font-size: clamp(2rem, 3vw, 3rem);
+  line-height: 1.03;
+  text-wrap: balance;
+}
+.story p,
+.panel-copy p,
+.electremote p {
+  margin: 1rem 0 0;
+}
+.cinema figure {
+  background: #141810;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+}
+.cinema img {
+  width: 100%;
+  height: auto;
+  flex: 1;
+  min-height: 0;
+  object-fit: cover;
+}
+.cinema figcaption {
+  padding: 0.55rem 1rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.story-link {
+  display: inline-block;
+  color: var(--accent);
+  font-weight: 650;
+  padding: 0.7rem 0;
+  margin-top: 0.35rem;
+  text-decoration-color: #888c53;
+}
+.story-link:hover {
+  text-decoration-color: currentColor;
+}
+.pair-stories {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1rem, 2vw, 2rem);
+  margin: clamp(1rem, 2vw, 2rem) 0;
+}
+.record-art,
+.birthday {
+  width: 100%;
+  aspect-ratio: 1.85;
+  display: block;
+}
+.birthday {
+  height: auto;
+  object-fit: cover;
+}
+.record-art {
+  background: #b4bb80;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.vinyl {
+  position: absolute;
+  width: 52%;
+  aspect-ratio: 1;
+  top: -12%;
+  left: 39%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #172019 1.3%, #e2b887 1.5% 18%, transparent 18.4%),
+    conic-gradient(
+      from 25deg,
+      transparent,
+      #faf4da26 12%,
+      transparent 28% 61%,
+      #d2dac427 74%,
+      transparent 86%
+    ),
+    repeating-radial-gradient(circle, #1b211f 0 2px, #343a31 3px, #151a17 4px);
+  box-shadow: 0 0.45rem 1rem #27321f52;
+}
+.sleeve {
+  position: absolute;
+  width: 43%;
+  aspect-ratio: 1;
+  top: -1%;
+  left: 16%;
+  transform: rotate(-9deg);
+  padding: 6% 4%;
+  color: #452413;
+  background:
+    repeating-linear-gradient(
+      167deg,
+      transparent 0 14px,
+      #e5a37875 15px 18px,
+      transparent 19px 23px
+    ),
+    #e6b58a;
+  font:
+    500 clamp(1.6rem, 3vw, 3.2rem)/0.92 Georgia,
+    serif;
+  letter-spacing: -0.075em;
+  box-shadow: 0.4rem 0.6rem 1rem #20281945;
+}
+.record-art img {
+  position: absolute;
+  bottom: 7%;
+  left: 14%;
+  width: 72%;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 0.5rem 1.2rem #18201652;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .vinyl {
+    transition: transform 1s ease;
+  }
+  .feature-panel:hover .vinyl,
+  .feature-panel:focus-within .vinyl {
+    transform: translateX(6%) rotate(32deg);
+  }
+}
+.notes {
+  grid-template-columns: 1fr 1fr;
+}
+.note-art {
+  align-self: stretch;
+  padding: clamp(1.2rem, 3vw, 2.6rem);
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  background-color: #c4be9e;
+  background-image: repeating-linear-gradient(transparent 0 23px, #6e715c40 24px, transparent 25px);
+}
+.note-art img {
+  display: block;
+  width: min(100%, 365px);
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 0.5rem 1.2rem #27282034;
+}
+.electremote {
+  display: grid;
+  grid-template-columns: 1.4fr 0.65fr;
+  gap: clamp(1rem, 6vw, 6rem);
+  align-items: center;
+  overflow: hidden;
+  background: #e5e1d3;
+  color: #202419;
+  padding: clamp(1.6rem, 4vw, 3.8rem);
+  border-radius: 14px;
+  position: relative;
+  margin: 0 0 3rem;
+}
+.remote-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 750;
+  text-decoration: none;
+  margin-bottom: 1.2rem;
+}
+.electremote p {
+  color: #43483b;
+}
+.electremote .button {
+  background: #293c30;
+  color: white;
+  margin-top: 1.5rem;
+}
+.remote-screen {
+  position: absolute;
+  top: 18%;
+  right: 8%;
+  width: min(25%, 238px);
+  height: auto;
+  transform: rotate(6deg);
+  border: 4px solid #22291e;
+  border-radius: 15px;
+  box-shadow: 0 1rem 1.8rem #22291e40;
+}
+.electremote a:focus-visible {
+  outline-color: #405c36;
+}
+.guide-lead {
+  margin-top: 1rem;
+}
+.guide-text details {
+  border-top: 1px solid var(--rule);
+  padding: 0.9rem 0;
+  margin-top: 1rem;
+}
+.guide-text details + details {
+  margin-top: 0;
+}
+.guide-text summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+}
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.guide-figure {
+  margin: 1.4rem 0;
+  max-width: 33rem;
+}
+.guide-figure.compact {
+  max-width: 22rem;
+}
+.guide-figure img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.guide-figure figcaption {
+  color: var(--muted);
+  margin-top: 0.5rem;
+  font-size: 0.93rem;
+}
+.guide-text .file-example {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: #21251e;
+  list-style: none;
+}
+.file-example li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.8rem;
+  justify-content: space-between;
+  padding: 0.35rem 0;
+}
+.file-example span {
+  color: var(--muted);
+}
+@media (max-width: 780px) {
+  .intro,
+  .cinema {
+    grid-template-columns: 1fr;
+  }
+  .intro {
+    gap: 1rem;
+  }
+  .cinema img {
+    aspect-ratio: 16/9;
+  }
+  .sleeve {
+    font-size: clamp(1.4rem, 4vw, 2rem);
+  }
+}
+@media (max-width: 600px) {
+  .pair-stories,
+  .notes,
+  .electremote {
+    grid-template-columns: 1fr;
+  }
+  .sleeve {
+    font-size: clamp(1.6rem, 8vw, 3rem);
+  }
+  .electremote {
+    padding-bottom: 0;
+  }
+  .remote-screen {
+    position: static;
+    width: 62%;
+    height: 9rem;
+    object-fit: cover;
+    object-position: center 55%;
+    justify-self: center;
+    border-bottom: 0;
+    border-radius: 12px 12px 0 0;
+    transform: none;
+  }
+}

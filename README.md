@@ -2,7 +2,7 @@
 
 Share a folder from a Mac, Windows PC, or Linux computer with people on the same local network. Scan a QR code to watch a video with subtitles, listen to a folder of music, browse photos, or exchange files. Visitors use their own browser. The desktop app serves the files directly.
 
-[Product website](https://givetron.netlify.app/) · [Published downloads](https://github.com/antoniormrzz/electron-local-share/releases) · [Distribution guide](docs/DISTRIBUTION.md) · [Verification report](docs/PARITY.md)
+[Product website](https://givetron.netlify.app/) · [Illustrated user guide](https://givetron.netlify.app/guide.html) · [Published downloads](https://github.com/antoniormrzz/electron-local-share/releases) · [Distribution guide](docs/DISTRIBUTION.md) · [Verification report](docs/PARITY.md)
 
 ![Givetron’s desktop sharing window](website/assets/desktop.webp)
 
@@ -63,7 +63,7 @@ This browser remembers each adjustment for that video and track, including a pri
 
 ### Write or troubleshoot a subtitle
 
-Save a plain-text file as UTF-8 with a real `.srt` extension. Here is a complete first cue for `Night Train.en.srt`. It appears from one to four seconds into the video.
+Save the captions in a text file with a name ending in `.srt`. Here is a complete first cue for `Night Train.en.srt`. It appears from one to four seconds into the video.
 
 ```text
 1
@@ -73,11 +73,11 @@ The train leaves at dawn.
 
 Leave a blank line between cues and number the next one `2`. For a translation, copy the file, keep the numbers and times, and translate the caption lines. For example, the same cue in `Night Train.es.srt` could read “El tren sale al amanecer.”
 
-If a language is missing from **Subtitles**, check the folder, spelling, and true extension, especially `.srt.txt`. If a listed track shows no text, select it and seek to a cue’s time. Each file can be up to **4 MiB**. Use UTF-8 for either format, or UTF-16 with a byte-order mark for SRT. A WebVTT file starts with `WEBVTT` and a blank line.
+If a language is missing from **Subtitles**, check the folder, spelling, and true extension, especially `.srt.txt`. If a listed track shows no text, select it and seek to a cue’s time. Keep each subtitle file under about **4 MB**.
 
-## Listen to a folder of music
+## Use subfolders as playlists
 
-Tap a playable song to open the bottom player. Its queue contains the playable songs directly in that song’s folder, in the same newest-first order as the full file list. Searching for one song still lets you hear the next song in the folder. Browsing elsewhere keeps the original queue playing. Songs in nested folders have their own queues.
+Put songs for Sunday mornings in one folder and your workout mix in another. Tap a song on your phone to play that folder in the order shown. Searching for one song still lets you hear the next song in the folder. Browsing elsewhere keeps the original queue playing. Songs in nested folders have their own queues.
 
 Expand the player to seek, go back or forward, toggle shuffle, or cycle repeat through off, all songs, and one song. Only one song plays at a time in your browser. Where supported, the player prepares the next track, softens transitions, and responds to your device’s media controls. MP3, M4A, AAC, WAV, Ogg, Opus, FLAC and WebM audio playback depend on the browser’s format support. Opening a video closes the music player. Opening a photo lets the music continue.
 
@@ -89,7 +89,7 @@ Use the download icon to save the displayed image, **Pause slideshow** to stay o
 
 ## Read and edit text documents
 
-Tap a **.txt** or **.md** file to read it. Markdown opens with formatted headings, lists, tables, and code. Tap **Edit** to work with its plain-text source. Images show their descriptions, and web links open only when tapped. You can select and copy text, or keep music playing while you read. The viewer opens UTF-8 documents up to **1 MiB (1,048,576 bytes)**. For a larger file or an unsupported encoding, choose **Download**.
+Tap a **.txt** or **.md** file to read it. Markdown opens with formatted headings, lists, tables, and code. Tap **Edit** to work with its plain-text source. Images show their descriptions, and web links open only when tapped. You can select and copy text, or keep music playing while you read. The viewer opens notes up to about **1 MB**. If yours is larger or won’t open, choose **Download**.
 
 Turn on **Settings → Allow text editing** on the desktop to let paired visitors edit and create documents. This switch starts off. In the viewer, tap **Edit** on a document, or tap **New text file** in the destination folder, enter a filename, and choose **.txt** or **.md**.
 
@@ -97,26 +97,26 @@ Tap **Save**, or press **Ctrl+S** or **Command+S**, to write the file and return
 
 If Wi-Fi drops, keep the tab open. Your unsaved draft stays in its memory. The host releases an abandoned lock after 30 seconds. When the connection returns, editing resumes if the file is unchanged and available. If another visitor is editing, use **Try editing again** after they finish. If the file changed, choose **Save as a copy** or **Reload latest**. You can also copy your draft if editing becomes unavailable. Reloading or closing the tab loses unsaved text.
 
-A file marked **Restricted file** has an unverified identity or multiple hard links. Givetron withholds its contents and previews. See the [desktop security review](docs/SECURITY-REVIEW.md) for the tested boundaries and platform limits.
+If a file is marked **Restricted file**, open it on the computer instead.
 
 ## Choose what visitors can change
 
-The desktop **Settings** switches apply to all paired browsers. **Allow uploads**, **Allow new folders**, **Allow text editing**, **Allow rename**, and **Allow delete** each start off. Switch one on or off while sharing and the corresponding controls appear or disappear on connected devices. **Hide dotfiles** starts on and hides files and folders whose names begin with a dot, including `.DS_Store`.
+The desktop **Settings** switches apply to all paired browsers. **Allow uploads**, **Allow new folders**, **Allow text editing**, **Allow rename**, and **Allow delete** each start off. Switch one on or off while sharing and the corresponding controls appear or disappear on connected devices. **Hide dotfiles** keeps usually hidden housekeeping files out of the list.
 
 - **Rename a file.** Open its three-dot menu, choose **Rename file**, enter the new filename including its extension, and confirm. Choose an unused name.
 - **Delete a file.** Open its menu, choose **Delete file**, check the name, and confirm. This removes the file from the shared disk. Removing a shortcut removes the link itself.
 - **File in use.** Close the player or image viewer on every device that has the file open, and let active transfers finish or cancel them. Pausing playback keeps the file open. Once released, the rename and delete actions return.
 - **Create a folder.** Browse to the intended parent, tap **New folder** (the folder-plus icon), enter a name, and choose **Create folder**. If that name exists, choose another. To rename or delete a folder, use the host computer.
 
-Use a single filename or folder name that works on macOS, Windows and Linux. Names may contain spaces and Unicode letters and must fit within 255 UTF-8 bytes and 255 UTF-16 code units, including the extension. Avoid control characters, trailing spaces or periods, Windows device names such as `CON` or `NUL`, and characters such as `< > : " / \ | ? *`.
+If a name is rejected, try a shorter one with letters, spaces and numbers. Keep the ending when renaming a file, such as `.jpg` for a photo.
 
 ## Upload files to the current folder
 
 1. Have the host enable **Allow uploads**. In the paired browser, navigate to the destination folder, tap **Upload files** (the up arrow), and select one or more files.
-2. Check the destination, names, count and total size, then tap **Upload**. Each selection can contain up to **100 files** and **5 GB total** (5,000,000,000 bytes). The same 5 GB limit applies to an individual file.
+2. Check the destination, names, count and total size, then tap **Upload**. Each selection can contain up to **100 files** and **5 GB total**. The same 5 GB limit applies to an individual file.
 3. Follow each file through **Sending**, **Saving…**, and **Saved**. **Keep browsing** lets you leave the progress sheet without changing the destination. Return to the progress indicator to see the result. **Cancel remaining** stops the unfinished work and keeps files already saved. **Retry unsaved files** retries the rest.
 
-Completed uploads appear automatically. If a name already exists, Givetron tries available names such as `Photo (1).jpg`, preserving the extension and shortening the stem if needed. It tries up to 20 names including the original. If none is free, give the file a different name on your device and select it again. Existing files are preserved.
+Completed uploads appear automatically. If a name already exists, Givetron adds a number, such as `Photo (1).jpg`. If it runs out of names, give the file a different name on your device and select it again. Existing files are preserved.
 
 ## Run locally
 
@@ -134,5 +134,7 @@ pnpm dev
 `apps/desktop` owns the Electron window, settings, tray, and HTTP file server. `apps/remote` is the browser client bundled into the desktop package. Shared contracts and filename filtering live in `libs/protocol`. The static product site lives in `website/`.
 
 Run `pnpm audit`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm smoke` from the root. The smoke check uses headless Chrome and disposable files. See the distribution guide for checks against the actual installers.
+
+For the tested sharing boundaries and platform limits, see the [desktop security review](docs/SECURITY-REVIEW.md).
 
 Givetron is free software by Antonio Ramirez, distributed under the [MIT License](LICENSE).
