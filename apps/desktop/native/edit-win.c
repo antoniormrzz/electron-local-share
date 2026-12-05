@@ -63,6 +63,26 @@ static uint64_t index_of(BY_HANDLE_FILE_INFORMATION *info) {
     return ((uint64_t)info->nFileIndexHigh << 32) | info->nFileIndexLow;
 }
 
+// Windows opens the destination directory for writing during a cross-directory
+// rename. Keep the directory pinned and nonempty while allowing that second open.
+// Both the guard entry and the directory handles are released on process exit.
+static HANDLE publication_directory(HANDLE directory, const wchar_t *stage_name) {
+    UNICODE_STRING name;
+    RtlInitUnicodeString(&name, stage_name);
+    OBJECT_ATTRIBUTES attrs;
+    InitializeObjectAttributes(&attrs, &name, OBJ_CASE_INSENSITIVE, directory, NULL);
+    IO_STATUS_BLOCK io;
+    HANDLE guard;
+    if (NtCreateFile(&guard, DELETE | SYNCHRONIZE, &attrs, &io, NULL,
+            FILE_ATTRIBUTE_TEMPORARY, 0, FILE_CREATE, FILE_NON_DIRECTORY_FILE |
+            FILE_DELETE_ON_CLOSE | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
+            NULL, 0) < 0) return INVALID_HANDLE_VALUE;
+    HANDLE pinned = ReOpenFile(directory, FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT);
+    if (pinned != INVALID_HANDLE_VALUE) CloseHandle(directory);
+    return pinned;
+}
+
 int wmain(int argc, wchar_t **argv) {
     if ((argc != 7 && argc != 8 && argc != 10 && argc != 12) || (argc == 8 && !part_ok(argv[7]))) return 2;
     BY_HANDLE_FILE_INFORMATION info;
@@ -190,7 +210,12 @@ int wmain(int argc, wchar_t **argv) {
             last.nNumberOfLinks != 1 || (last.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) return 2;
         rename->ReplaceIfExists = TRUE;
     }
-    rename->RootDirectory = parent;
+    // A simple same-directory rename resolves against the source handle's parent.
+    // Supplying a directory handle there causes a conflicting second open.
+    if (publishing && parent != root) {
+        rename->RootDirectory = publication_directory(parent, argv[7]);
+        if (rename->RootDirectory == INVALID_HANDLE_VALUE) return 2;
+    }
     rename->FileNameLength = bytes;
     memcpy(rename->FileName, target, bytes);
     IO_STATUS_BLOCK status;

@@ -154,7 +154,7 @@ test('revoking permission removes unfinished bytes and never lists staging data'
   );
   try {
     await t.waitFor(async () =>
-      (await readdir(f.root)).some((n) => n.startsWith('.givetron-upload-')),
+      assert((await readdir(f.root)).some((n) => n.startsWith('.givetron-upload-'))),
     );
     f.server.setPolicy({ ...defaultPolicy, hideDotfiles: false, upload: true });
     const names = await (
@@ -165,7 +165,7 @@ test('revoking permission removes unfinished bytes and never lists staging data'
       ['Album'],
     );
     f.server.setPolicy({ ...defaultPolicy, upload: false });
-    await t.waitFor(async () => (await readdir(f.root)).length === 1);
+    await t.waitFor(async () => assert.equal((await readdir(f.root)).length, 1));
     assert.deepEqual(await readdir(path.join(f.root, 'Album')), []);
   } finally {
     req.destroy();
@@ -264,12 +264,12 @@ for (const interruption of ['disconnect', 'reset', 'stop']) {
       );
       await t.waitFor(async () => {
         const name = (await readdir(f.root)).find((n) => n.startsWith('.givetron-upload-'));
-        return name && (await stat(path.join(f.root, name))).size > 0;
+        assert(name && (await stat(path.join(f.root, name))).size > 0);
       });
       if (interruption === 'disconnect') req.destroy();
       if (interruption === 'reset') f.server.reset();
       if (interruption === 'stop') await f.stop();
-      await t.waitFor(async () => (await readdir(f.root)).length === 1);
+      await t.waitFor(async () => assert.equal((await readdir(f.root)).length, 1));
       assert.deepEqual(await readdir(path.join(f.root, 'Album')), ['Saved.txt']);
       assert.equal(await readFile(path.join(f.root, 'Album', 'Saved.txt'), 'utf8'), 'ok');
     } finally {

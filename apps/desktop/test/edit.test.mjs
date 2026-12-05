@@ -167,7 +167,7 @@ test('playback protects an entry between range requests until the last player di
   );
   b.terminate();
   await once(b, 'close');
-  await t.waitFor(async () => !(await f.list()).find((e) => e.media === 'video').inUse);
+  await t.waitFor(async () => assert(!(await f.list()).find((e) => e.media === 'video').inUse));
   assert.equal((await f.edit('rename', entry, { name: 'other.webm' })).status, 204);
 });
 
@@ -189,7 +189,7 @@ test('an active download blocks edits until the response is cancelled', async (t
   } finally {
     response.destroy();
   }
-  await t.waitFor(async () => !(await f.list()).find((e) => e.name === entry.name).inUse);
+  await t.waitFor(async () => assert(!(await f.list()).find((e) => e.name === entry.name).inUse));
   assert.equal((await f.edit('rename', entry, { name: 'complete.bin' })).status, 204);
 });
 
@@ -207,9 +207,9 @@ test('a pending thumbnail emits no lock changes and permits edits', async (t) =>
   const notices = [];
   ws.on('message', (message) => notices.push(JSON.parse(message.toString())));
   // The watcher sends one initial revision when it finishes scanning the fixture.
-  await t.waitFor(() => notices.some((notice) => notice.revision > 0));
+  await t.waitFor(() => assert(notices.some((notice) => notice.revision > 0)));
   f.server.setPolicy({ ...defaultPolicy, rename: true });
-  await t.waitFor(() => notices.at(-1)?.policy.rename);
+  await t.waitFor(() => assert(notices.at(-1)?.policy.rename));
   const entry = (await f.list()).find((e) => e.media === 'video');
   const url = f.server.url + '/api/thumbnail/' + entry.url + '?version=' + entry.version;
   assert.equal((await fetch(url)).status, 403);

@@ -111,28 +111,35 @@ test('website keeps unavailable downloads as text and links only the published p
   assert.deepEqual([...all.values()].sort(), assets.map((a) => a.browser_download_url).sort());
 });
 
-test('Linux packaging adapter reads ASAR metadata and moves a matched package', async (t) => {
-  const dir = await directory(t);
-  const require = createRequire(import.meta.url);
-  const { readMetadata, ElectronInstaller } = require('electron-installer-common');
-  const { createPackage } = createRequire(require.resolve('electron-installer-common'))(
-    '@electron/asar',
-  );
-  const resources = path.join(dir, 'bundle', 'Test.app', 'Contents', 'Resources');
-  const app = path.join(dir, 'app');
-  await mkdir(resources, { recursive: true });
-  await mkdir(app);
-  await writeFile(path.join(app, 'package.json'), JSON.stringify({ name: 'fixture' }));
-  await createPackage(app, path.join(resources, 'app.asar'));
-  assert.deepEqual(await readMetadata({ src: path.join(dir, 'bundle'), logger() {} }), {
-    name: 'fixture',
-  });
-  const installer = new ElectronInstaller({});
-  installer.packagePattern = path.join(dir, '*.rpm').split(path.sep).join('/');
-  const dest = path.join(dir, 'out');
-  installer.options = { dest, rename: path.join };
-  await writeFile(path.join(dir, 'example.rpm'), 'fixture');
-  await installer.movePackage();
-  assert.deepEqual(installer.options.packagePaths, [path.join(dest, 'example.rpm')]);
-  assert.equal(await readFile(installer.options.packagePaths[0], 'utf8'), 'fixture');
-});
+test(
+  'Linux packaging adapter reads ASAR metadata and moves a matched package',
+  {
+    skip:
+      process.platform === 'win32' && 'The Linux installer is only installed on Linux and macOS.',
+  },
+  async (t) => {
+    const dir = await directory(t);
+    const require = createRequire(import.meta.url);
+    const { readMetadata, ElectronInstaller } = require('electron-installer-common');
+    const { createPackage } = createRequire(require.resolve('electron-installer-common'))(
+      '@electron/asar',
+    );
+    const resources = path.join(dir, 'bundle', 'Test.app', 'Contents', 'Resources');
+    const app = path.join(dir, 'app');
+    await mkdir(resources, { recursive: true });
+    await mkdir(app);
+    await writeFile(path.join(app, 'package.json'), JSON.stringify({ name: 'fixture' }));
+    await createPackage(app, path.join(resources, 'app.asar'));
+    assert.deepEqual(await readMetadata({ src: path.join(dir, 'bundle'), logger() {} }), {
+      name: 'fixture',
+    });
+    const installer = new ElectronInstaller({});
+    installer.packagePattern = path.join(dir, '*.rpm').split(path.sep).join('/');
+    const dest = path.join(dir, 'out');
+    installer.options = { dest, rename: path.join };
+    await writeFile(path.join(dir, 'example.rpm'), 'fixture');
+    await installer.movePackage();
+    assert.deepEqual(installer.options.packagePaths, [path.join(dest, 'example.rpm')]);
+    assert.equal(await readFile(installer.options.packagePaths[0], 'utf8'), 'fixture');
+  },
+);
