@@ -14,10 +14,11 @@ import type { IpcMainInvokeEvent } from 'electron';
 import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { DesktopState } from '@givetron/protocol';
+import type { Adapter, DesktopState } from '@givetron/protocol';
 import { defaultPolicy } from '@givetron/protocol';
 import { getLoginStartup, setLoginStartup } from './login-startup.ts';
-import { adapters, lanAddress, startShare } from './share';
+import { startShare } from './share';
+import { adapters, chooseAdapter, reconcileNetwork } from './network';
 import { loadSettings, saveSettings, validPort } from './settings';
 
 const rendererUrl = MAIN_WINDOW_VITE_DEV_SERVER_URL
@@ -27,6 +28,7 @@ let window: BrowserWindow;
 let tray: Tray;
 let state: DesktopState;
 let listener: Awaited<ReturnType<typeof startShare>> | undefined;
+let boundAdapter: Adapter | undefined;
 let pendingFolder: string | undefined;
 let pairs: Pairings;
 let updateTray = () => {};
@@ -73,6 +75,7 @@ function requireStopped() {
 async function stop() {
   if (listener) await listener.stop();
   listener = undefined;
+  boundAdapter = undefined;
   state.url = null;
   publish();
   return state;
@@ -85,7 +88,11 @@ app
     pairs = new Pairings(userData);
     state = await loadSettings(userData, app.getPath('appData'), app.getPath('home'));
     state.login = await getLoginStartup(app).catch(() => 'unavailable' as const);
-    state.adapters = adapters();
+    async function refreshNetwork() {
+      if (await reconcileNetwork(state, adapters(), boundAdapter, stop, userData)) publish();
+      return state;
+    }
+    await refreshNetwork();
     const remote = app.isPackaged
       ? path.join(process.resourcesPath, 'remote')
       : path.resolve(app.getAppPath(), '../remote/dist');
@@ -150,10 +157,12 @@ app
       else pairs.reset();
       return state;
     });
-    handle('share:state', () => {
-      state.adapters = adapters();
-      return state;
-    });
+    handle('share:state', refreshNetwork);
+    const monitor = setInterval(() => {
+      if (listener && !quitting) void enqueue(refreshNetwork).catch(console.error);
+    }, 2000);
+    monitor.unref();
+    app.once('will-quit', () => clearInterval(monitor));
     handle('share:copy', (kind) => {
       if (!listener || (kind !== 'short' && kind !== 'pairing'))
         throw new Error('Start sharing to copy the address.');
@@ -202,9 +211,14 @@ app
       } catch {
         throw new Error('Folder is unavailable. Choose a readable folder.');
       }
-      if (typeof adapter !== 'string' || (adapter && !adapters().some((a) => a.name === adapter)))
-        throw new Error('Choose an available network connection.');
-      const settings = { ...state.settings, port, folder, adapter };
+      await refreshNetwork();
+      if (typeof adapter !== 'string') throw new Error('Choose an available network connection.');
+      const settings = {
+        ...state.settings,
+        port,
+        folder,
+        adapter: state.adapters?.some((a) => a.name === adapter) ? adapter : '',
+      };
       await saveSettings(userData, settings);
       state.settings = settings;
       state.issue = null;
@@ -213,13 +227,16 @@ app
       return state;
     });
     async function start() {
-      if (listener || state.issue) return state;
+      const wasSharing = !!listener;
+      await refreshNetwork();
+      if (wasSharing || state.issue) return state;
       try {
+        const chosen = chooseAdapter(state.settings.adapter, state.adapters);
         listener = await startShare(
           state.settings.folder,
           state.settings.port,
           remote,
-          lanAddress(state.settings.adapter),
+          chosen.address,
           pairs,
           publish,
           state.settings.policy,
@@ -229,6 +246,8 @@ app
           ),
           { profile: userData },
         );
+        boundAdapter = chosen;
+        delete state.networkMessage;
         state.url = listener.url;
         publish();
       } catch (error) {

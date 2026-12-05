@@ -21,33 +21,14 @@ import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { defaultPolicy } from '@givetron/protocol';
 import type { ViewerPolicy } from '@givetron/protocol';
-import { networkInterfaces } from 'node:os';
+import { lanAddress } from './network.ts';
+export { lanAddress } from './network.ts';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import express from 'express';
 import { lookup } from 'mime-types';
 import type { Request, Response } from 'express';
 import type { SharedFile } from '@givetron/protocol';
-
-export function adapters() {
-  return Object.entries(networkInterfaces()).flatMap(([name, addresses]) =>
-    (addresses ?? [])
-      .filter((a) => a.family === 'IPv4' && !a.internal)
-      .map((a) => ({ name, address: a.address })),
-  );
-}
-export function lanAddress(preference?: string, candidates = adapters()) {
-  if (preference) {
-    const chosen = candidates.find((a) => a.name === preference);
-    if (!chosen)
-      throw new Error('Selected network connection is unavailable. Choose another in Settings.');
-    return chosen.address;
-  }
-  const physical = candidates.find((a) => /^(en\d|eth|wlan|wi-fi|ethernet|wlp|enp)/i.test(a.name));
-  const address = (physical ?? candidates[0])?.address;
-  if (!address) throw new Error('Connect to the local network, then try Start again.');
-  return address;
-}
 
 function readableSize(bytes: number) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];

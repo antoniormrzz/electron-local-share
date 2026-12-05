@@ -106,12 +106,50 @@ test('two idle sockets receive current permissions, reconnect gets a snapshot, a
     await rm(temp, { recursive: true, force: true });
   }
 });
-test('a saved network selection never silently switches adapters', async () => {
-  const { lanAddress } = await import('../src/main/share.ts');
-  const choices = [
-    { name: 'en0', address: '192.0.2.1' },
-    { name: 'en1', address: '192.0.2.2' },
-  ];
-  assert.equal(lanAddress('en1', choices), '192.0.2.2');
-  assert.throws(() => lanAddress('missing', choices), /unavailable/);
+test('network loss persists Automatic and closes only the listener whose address disappeared', async (t) => {
+  const { chooseAdapter, reconcileNetwork } = await import('../src/main/network.ts');
+  const { loadSettings } = await import('../src/main/settings.ts');
+  const dir = await testDirectory('network');
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const wired = { name: 'en0', address: '127.0.0.1' },
+    wifi = { name: 'en1', address: '192.0.2.2' };
+  const server = await startShare(dir, 0, dir, wired.address);
+  let running = true;
+  const stop = async () => {
+    await server.stop();
+    running = false;
+  };
+  t.after(async () => {
+    if (running) await stop();
+  });
+  const state = {
+    settings: { folder: dir, port: 3220, adapter: wired.name, policy: { upload: true } },
+    url: server.url,
+    issue: null,
+  };
+  await reconcileNetwork(state, [wifi, wired], wired, stop, dir);
+  assert(running);
+  await reconcileNetwork(state, [wifi], wired, stop, dir);
+  assert(!running);
+  await assert.rejects(fetch(server.url));
+  assert.equal(state.settings.adapter, '');
+  assert.equal(state.settings.policy.upload, true);
+  assert.equal((await loadSettings(dir, dir, dir)).settings.adapter, undefined);
+  assert.deepEqual(chooseAdapter(wired.name, [wifi]), wifi);
+  await reconcileNetwork(state, [wifi, wired], undefined, stop, dir);
+  assert.equal(state.settings.adapter, '');
+  state.settings.adapter = wifi.name;
+  let stopped = false;
+  await reconcileNetwork(
+    state,
+    [{ ...wifi, address: '192.0.2.9' }],
+    wifi,
+    async () => {
+      stopped = true;
+    },
+    dir,
+  );
+  assert(stopped);
+  assert.equal(state.settings.adapter, '');
+  assert.throws(() => chooseAdapter('', []), /Connect/);
 });

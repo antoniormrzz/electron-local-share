@@ -27,6 +27,7 @@ export interface DesktopState {
   login?: LoginStartupStatus;
   pairingUrl?: string;
   issue: string | null;
+  networkMessage?: string;
 }
 
 export interface DesktopApi {

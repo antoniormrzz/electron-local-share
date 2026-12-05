@@ -70,6 +70,32 @@ export default function Desktop() {
       .catch((e) => setMessage(String(e)));
     return off;
   }, []);
+  useEffect(() => {
+    if (view !== 'settings') return;
+    let active = true;
+    const refresh = () => {
+      void window.givetron
+        .state()
+        .then((next) => {
+          if (!active) return;
+          setState(next);
+          setAdapter((previous) =>
+            next.adapters?.some((a) => a.name === previous) ? previous : '',
+          );
+        })
+        .catch((error) => {
+          if (active) setMessage(String(error));
+        });
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    const timer = window.setInterval(refresh, 2000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [view]);
   async function perform(action: () => Promise<void>) {
     setBusy(true);
     setMessage('');
@@ -93,7 +119,7 @@ export default function Desktop() {
     if (state) {
       setAdapter(state.settings.adapter ?? '');
       setPort(String(state.settings.port));
-      void window.givetron.state().then(setState);
+
       setFolder(state.settings.folder);
     }
     setView(next);
@@ -308,9 +334,6 @@ export default function Desktop() {
               <label htmlFor="adapter">Network connection</label>
               <select id="adapter" value={adapter} onChange={(e) => setAdapter(e.target.value)}>
                 <option value="">Automatic</option>
-                {adapter && !state.adapters?.some((a) => a.name === adapter) && (
-                  <option value={adapter}>{adapter} (unavailable)</option>
-                )}
                 {state.adapters
                   ?.filter((a, i, all) => all.findIndex((b) => b.name === a.name) === i)
                   .map((a) => (
@@ -341,6 +364,7 @@ export default function Desktop() {
           </form>
         </>
       )}
+      {state?.networkMessage && <p role="status">{state.networkMessage}</p>}
       {notice && (
         <p role="status" className="toast">
           {notice.text}
