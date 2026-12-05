@@ -138,6 +138,8 @@ function FileViewer({
     return () => clearTimeout(timer);
   }, [query]);
   const filtered = searchFiles(files, applied);
+  const parts = dir.split('/');
+  const parent = parts.slice(0, -1).join('/');
   return (
     <>
       <div className="heading">
@@ -152,21 +154,16 @@ function FileViewer({
       </div>
       {dir && (
         <nav className="crumbs" aria-label="Folder path">
-          <a href="/files" onClick={(e) => navigate(e, '')}>
-            Shared folder
+          <a
+            href={directoryUrl(parent)}
+            onClick={(e) => navigate(e, parent)}
+            aria-label="Parent folder"
+          >
+            ../
           </a>
-          {dir.split('/').map((part, i, parts) => (
-            <span key={i}>
-              {' '}
-              /{' '}
-              <a
-                href={directoryUrl(parts.slice(0, i + 1).join('/'))}
-                onClick={(e) => navigate(e, parts.slice(0, i + 1).join('/'))}
-              >
-                {part}
-              </a>
-            </span>
-          ))}
+          <span aria-current="page" title={parts.at(-1)}>
+            {parts.at(-1)}
+          </span>
         </nav>
       )}
       <label className="search">

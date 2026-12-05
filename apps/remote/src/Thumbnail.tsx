@@ -87,7 +87,7 @@ export default function Thumbnail({ file }: { file: SharedFile }) {
           else asset.onloadeddata = draw;
         };
       } else asset.onload = draw;
-      asset.src = '/api/file/' + file.url;
+      asset.src = '/api/thumbnail/' + file.url + '?version=' + encodeURIComponent(file.version);
     }
     const observer = new IntersectionObserver(([entry]) => {
       if (entry?.isIntersecting && !ready && !cancel) {
@@ -104,7 +104,7 @@ export default function Thumbnail({ file }: { file: SharedFile }) {
       waiting.delete(load);
       cancel?.();
     };
-  }, [file.preview, file.url]);
+  }, [file.preview, file.url, file.version]);
   return (
     <span className="thumbnail" aria-hidden="true">
       <svg viewBox="0 0 24 24">

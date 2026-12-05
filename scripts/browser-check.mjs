@@ -84,6 +84,12 @@ try {
   assert.equal(await page.locator('li').count(), 0);
   await page.getByRole('searchbox').fill('');
   await page.clock.runFor(250);
+  const previewPaths = new Set();
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith('/api/thumbnail/') && url.searchParams.has('version'))
+      previewPaths.add(url.pathname);
+  });
   await page.locator('.file').filter({ hasText: 'Listening room' }).click();
   await page.getByText('Clip.webm', { exact: true }).waitFor();
   await page.waitForFunction(
@@ -91,6 +97,10 @@ try {
       [...document.querySelectorAll('canvas')].length === 2 &&
       [...document.querySelectorAll('canvas')].every((c) => c.style.opacity === '1'),
   );
+  assert.deepEqual([...previewPaths].sort(), [
+    '/api/thumbnail/Listening%20room/Clip.webm',
+    '/api/thumbnail/Listening%20room/Cover.png',
+  ]);
   const nested = path.join(album, 'notes.txt');
   await writeFile(nested, 'draft');
   await page.getByRole('link', { name: 'notes.txt 5 B' }).waitFor();
@@ -160,6 +170,25 @@ try {
   await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('link', { name: 'Changed.txt 18 B' }).waitFor({ state: 'hidden' });
   assert.deepEqual(await readdir(folder), ['Listening room', 'New arrival.txt']);
+  const longName = 'Long folder name '.repeat(7).trimEnd();
+  const parentDir = 'Listening room/First/Second/Third';
+  const deepDir = parentDir + '/' + longName;
+  await mkdir(path.join(folder, deepDir), { recursive: true });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto(server.url + '/files?dir=' + encodeURIComponent(deepDir));
+  const crumbs = page.getByRole('navigation', { name: 'Folder path' });
+  const up = crumbs.getByRole('link', { name: 'Parent folder' });
+  await up.waitFor();
+  assert.equal(await crumbs.locator('a').count(), 1);
+  assert.equal(await crumbs.locator('[aria-current]').textContent(), longName);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await up.click();
+  await page.getByText(longName, { exact: true }).and(page.locator('.file strong')).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('dir'), parentDir);
+  await page.goBack();
+  await crumbs.getByText(longName, { exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Givetron', exact: true }).click();
+  await crumbs.waitFor({ state: 'hidden' });
   await checkMusic(page, folder, server);
   if (!resources) await checkSettings(browser);
   await page.goto(server.pairingUrl);

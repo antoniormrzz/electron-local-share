@@ -9,12 +9,13 @@ import { startShare } from '../src/main/share.ts';
 import { defaultPolicy, portableName } from '../../../libs/protocol/src/index.ts';
 import { testDirectory } from '../../../scripts/test-workspace.mjs';
 
-async function fixture(t) {
+async function fixture(t, prepare) {
   const work = await testDirectory('edits');
   const root = path.join(work, 'share');
   await mkdir(path.join(root, 'album'), { recursive: true });
   await writeFile(path.join(root, 'album', 'sample.txt'), 'sample');
   await writeFile(path.join(work, 'sentinel'), 'keep');
+  await prepare?.(root);
   const assets = path.join(work, 'viewer');
   await mkdir(assets);
   const server = await startShare(root, 0, assets, '127.0.0.1');
@@ -190,4 +191,46 @@ test('an active download blocks edits until the response is cancelled', async (t
   }
   await t.waitFor(async () => !(await f.list()).find((e) => e.name === entry.name).inUse);
   assert.equal((await f.edit('rename', entry, { name: 'complete.bin' })).status, 204);
+});
+
+test('a pending thumbnail emits no lock changes and permits edits', async (t) => {
+  const f = await fixture(t, async (root) => {
+    const video = path.join(root, 'album', 'preview.webm');
+    await writeFile(video, '');
+    await truncate(video, 32 * 1024 * 1024);
+  });
+  const ws = new WebSocket(f.server.url.replace('http:', 'ws:') + '/events', {
+    origin: f.server.url,
+    headers: { cookie: f.cookie },
+  });
+  t.after(() => ws.terminate());
+  const notices = [];
+  ws.on('message', (message) => notices.push(JSON.parse(message.toString())));
+  // The watcher sends one initial revision when it finishes scanning the fixture.
+  await t.waitFor(() => notices.some((notice) => notice.revision > 0));
+  f.server.setPolicy({ ...defaultPolicy, rename: true });
+  await t.waitFor(() => notices.at(-1)?.policy.rename);
+  const entry = (await f.list()).find((e) => e.media === 'video');
+  const url = f.server.url + '/api/thumbnail/' + entry.url + '?version=' + entry.version;
+  assert.equal((await fetch(url)).status, 403);
+  const headers = { cookie: f.cookie, range: 'bytes=0-' };
+  assert.equal((await fetch(url + '&download=1', { headers })).status, 404);
+  assert.equal((await fetch(url.replace(entry.version, 'stale'), { headers })).status, 409);
+  const baseline = notices.length;
+  const [response] = await once(get(url, { headers }), 'response');
+  try {
+    assert.equal(response.statusCode, 206);
+    assert.equal((await f.list()).find((e) => e.media === 'video').inUse, false);
+  } finally {
+    response.destroy();
+  }
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(notices.length, baseline);
+  const [pending] = await once(get(url, { headers }), 'response');
+  try {
+    assert.equal(pending.statusCode, 206);
+    assert.equal((await f.edit('rename', entry, { name: 'renamed.webm' })).status, 204);
+  } finally {
+    pending.destroy();
+  }
 });

@@ -95,7 +95,7 @@ export async function checkMusic(page, folder, server) {
   await button('Shuffle').click();
   assert.equal(await button('Shuffle').getAttribute('aria-pressed'), 'true');
   await button('Pause').click();
-  await page.getByRole('link', { name: 'Shared folder', exact: true }).click();
+  await page.getByRole('link', { name: 'Parent folder', exact: true }).click();
   await row(page, 'Listening room').click();
   await row(page, 'Clip.webm').click();
   await page.locator('.player video').waitFor();

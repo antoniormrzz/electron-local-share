@@ -230,13 +230,23 @@ button {
   display: block;
 }
 .crumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   color: var(--muted);
   margin: 0 0 14px;
-  overflow-wrap: anywhere;
 }
 .crumbs a {
-  display: inline-block;
-  padding: 6px 0;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  font-family: ui-monospace, monospace;
+}
+.crumbs span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .thumbnail {
   width: 40px;

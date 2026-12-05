@@ -401,10 +401,19 @@ export async function startShare(
         }
       },
     );
-  async function serveFile(req: Request, res: Response) {
+  async function serveFile(req: Request, res: Response, purpose: 'file' | 'thumbnail') {
     const parts = req.params.filename;
     const name = Array.isArray(parts) ? parts.at(-1) : undefined;
     if (!Array.isArray(parts) || !parts.every(visible) || !name) {
+      res.sendStatus(404);
+      return;
+    }
+    const type = inlineType(name);
+    if (
+      purpose === 'thumbnail' &&
+      (!(type?.startsWith('image/') || type?.startsWith('video/')) ||
+        req.query.download !== undefined)
+    ) {
       res.sendStatus(404);
       return;
     }
@@ -425,7 +434,10 @@ export async function startShare(
       );
       const info = await handle.stat({ bigint: true });
       const size = Number(info.size);
-      if (req.query.version !== undefined && req.query.version !== version(parts.join('/'), info)) {
+      if (
+        (purpose === 'thumbnail' || req.query.version !== undefined) &&
+        req.query.version !== version(parts.join('/'), info)
+      ) {
         res.status(409).end();
         return;
       }
@@ -445,7 +457,6 @@ export async function startShare(
         res.set('Content-Range', `bytes */${size}`).sendStatus(416);
         return;
       }
-      const type = inlineType(name);
       if (!type || req.query.download === '1') res.attachment(name);
       res.set({
         'Content-Type': type ?? 'application/octet-stream',
@@ -460,7 +471,7 @@ export async function startShare(
       }
       const start = range?.start ?? 0,
         end = range?.end ?? size - 1;
-      release = hold(fileId(info));
+      if (purpose === 'file') release = hold(fileId(info));
       const stream = handle.createReadStream({ start, end });
       stream.once('end', () => {
         if (stream.bytesRead !== end - start + 1) res.destroy();
@@ -477,7 +488,8 @@ export async function startShare(
       }
     }
   }
-  app.get('/api/file/*filename', serveFile);
+  app.get('/api/file/*filename', (req, res) => serveFile(req, res, 'file'));
+  app.get('/api/thumbnail/*filename', (req, res) => serveFile(req, res, 'thumbnail'));
   app.get('/settings', (_req, res) => res.redirect('/files'));
   app.get(['/', '/files'], (_req, res) => res.sendFile('index.html', { root: assets }));
   app.use(express.static(assets, { index: false, redirect: false }));
