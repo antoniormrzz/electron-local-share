@@ -103,7 +103,7 @@ try {
   await page.locator('.player video').waitFor();
   await page.locator('.player video').evaluate((v) => v.pause());
   server.setPolicy({ rename: true, delete: true, hideDotfiles: true });
-  await page.locator('.file').filter({ hasText: 'In player' }).waitFor();
+  await page.locator('.file').filter({ hasText: 'File in use' }).waitFor();
   await page.getByRole('button', { name: 'Actions for Clip.webm' }).click();
   assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Download']);
   await page.keyboard.press('Escape');

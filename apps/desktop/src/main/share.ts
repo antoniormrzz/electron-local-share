@@ -141,17 +141,29 @@ export async function startShare(
     }
     return { path: current, info };
   }
-  const players = new Map<string, number>();
-  const transfers = new Map<string, number>();
+  const holds = new Map<string, number>();
+  let lockNotice: NodeJS.Timeout | undefined;
+  function notifyLockChange() {
+    if (stopped || lockNotice) return;
+    lockNotice = setTimeout(() => {
+      lockNotice = undefined;
+      changed();
+    }, 40);
+  }
   function fileId(info: BigIntStats) {
     return info.dev + '/' + info.ino;
   }
-  function hold(counts: Map<string, number>, id: string) {
-    counts.set(id, (counts.get(id) ?? 0) + 1);
+  function hold(id: string) {
+    const count = holds.get(id) ?? 0;
+    holds.set(id, count + 1);
+    if (!count) notifyLockChange();
     return () => {
-      const left = (counts.get(id) ?? 1) - 1;
-      if (left) counts.set(id, left);
-      else counts.delete(id);
+      const left = holds.get(id)! - 1;
+      if (left) holds.set(id, left);
+      else {
+        holds.delete(id);
+        notifyLockChange();
+      }
     };
   }
   const app = express();
@@ -236,7 +248,7 @@ export async function startShare(
             kind,
             relative: itemPath,
             version: version(itemPath, info),
-            inPlayer: players.has(fileId(info)),
+            inUse: holds.has(fileId(info)),
             ...(mime?.startsWith('image/')
               ? { preview: 'image' as const }
               : mime?.startsWith('video/')
@@ -268,7 +280,7 @@ export async function startShare(
             relative: file.relative,
             preview: file.preview,
             version: file.version,
-            inPlayer: file.inPlayer,
+            inUse: file.inUse,
           })),
       );
     } catch {
@@ -318,7 +330,7 @@ export async function startShare(
             return;
           }
           const id = fileId(info);
-          if (players.has(id) || transfers.has(id)) {
+          if (holds.has(id)) {
             res.status(423).json({
               error: 'This file is in use. Try again after playback or the transfer finishes.',
             });
@@ -414,7 +426,7 @@ export async function startShare(
       }
       const start = range?.start ?? 0,
         end = range?.end ?? size - 1;
-      release = hold(transfers, fileId(info));
+      release = hold(fileId(info));
       const stream = handle.createReadStream({ start, end });
       stream.once('end', () => {
         if (stream.bytesRead !== end - start + 1) res.destroy();
@@ -424,8 +436,11 @@ export async function startShare(
       if (!res.headersSent && !res.destroyed) res.sendStatus(404);
       else if (!res.destroyed) res.destroy();
     } finally {
-      release?.();
-      await handle?.close();
+      try {
+        await handle?.close();
+      } finally {
+        release?.();
+      }
     }
   }
   app.get('/api/file/*filename', serveFile);
@@ -479,13 +494,8 @@ export async function startShare(
       )
         throw new Error();
       const id = fileId(info);
-      const release = hold(players, id);
-      ws.once('close', () => {
-        release();
-        if (!players.has(id)) changed();
-      });
+      ws.once('close', hold(id));
       ws.send('ready');
-      if (players.get(id) === 1) changed();
     } catch {
       ws.close(1008);
     }
@@ -559,6 +569,7 @@ export async function startShare(
         server.close((err) => (err ? reject(err) : resolve()));
       });
       clearInterval(heartbeat);
+      clearTimeout(lockNotice);
       disconnect();
       live.close();
       await Promise.all([closing, closeWatch()]);

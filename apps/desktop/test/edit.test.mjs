@@ -159,14 +159,14 @@ test('playback protects an entry between range requests until the last player di
   a.close();
   await once(a, 'close');
   assert.equal((await f.edit('delete', entry)).status, 423);
-  assert.equal((await f.list()).find((e) => e.media === 'video').inPlayer, true);
+  assert.equal((await f.list()).find((e) => e.media === 'video').inUse, true);
   assert.equal(
     await (await fetch(media, { headers: { cookie: other, range: 'bytes=7-9' } })).text(),
     '789',
   );
   b.terminate();
   await once(b, 'close');
-  await t.waitFor(async () => !(await f.list()).find((e) => e.media === 'video').inPlayer);
+  await t.waitFor(async () => !(await f.list()).find((e) => e.media === 'video').inUse);
   assert.equal((await f.edit('rename', entry, { name: 'other.webm' })).status, 204);
 });
 
@@ -182,12 +182,12 @@ test('an active download blocks edits until the response is cancelled', async (t
   });
   const [response] = await once(request, 'response');
   try {
+    assert.equal((await f.list()).find((e) => e.name === entry.name).inUse, true);
     assert.equal((await f.edit('rename', entry, { name: 'complete.bin' })).status, 423);
     assert.equal((await f.edit('delete', entry)).status, 423);
   } finally {
     response.destroy();
   }
-  await t.waitFor(
-    async () => (await f.edit('rename', entry, { name: 'complete.bin' })).status === 204,
-  );
+  await t.waitFor(async () => !(await f.list()).find((e) => e.name === entry.name).inUse);
+  assert.equal((await f.edit('rename', entry, { name: 'complete.bin' })).status, 204);
 });

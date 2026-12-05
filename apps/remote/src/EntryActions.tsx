@@ -83,7 +83,7 @@ export default function EntryActions({ file, policy }: { file: SharedFile; polic
           )}
           {(['rename', 'delete'] as const).map(
             (kind) =>
-              !file.inPlayer &&
+              !file.inUse &&
               policy[kind] && (
                 <button
                   role="menuitem"
@@ -135,6 +135,7 @@ function EditDialog({
     element?.showModal();
   }, []);
   async function submit() {
+    if (busy || file.inUse) return;
     if (renaming && !portableName(name)) {
       setError('Use a filename valid on macOS, Windows and Linux, up to 255 bytes.');
       return;
@@ -150,6 +151,10 @@ function EditDialog({
           ...(renaming ? { name } : {}),
         }),
       });
+      if (response.status === 423) {
+        setError('File in use. Try again when it is free.');
+        return;
+      }
       if (!response.ok)
         throw new Error(
           (await response.json().catch(() => ({}))).error ?? label + ' is unavailable.',
@@ -180,12 +185,15 @@ function EditDialog({
             <input required value={name} onChange={(e) => setName(e.target.value)} />
           </label>
         )}
-        {error && <p role="alert">{error}</p>}
+        {file.inUse ? <p role="status">File in use</p> : error && <p role="alert">{error}</p>}
         <div>
           <button type="button" onClick={() => dialog.current?.close()}>
             Cancel
           </button>
-          <button className={action} disabled={busy || (renaming && name === file.name)}>
+          <button
+            className={action}
+            disabled={file.inUse || busy || (renaming && name === file.name)}
+          >
             {label}
           </button>
         </div>

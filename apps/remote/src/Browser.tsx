@@ -179,14 +179,14 @@ function FileViewer({ revision, policy }: { revision: number; policy: ViewerPoli
                   <strong>{file.name}</strong>
                   <small>
                     {file.size}
-                    {file.inPlayer ? ' · In player' : ''}
+                    {file.inUse ? ' · File in use' : ''}
                   </small>
                 </a>
               )}
               {file.kind !== 'folder' &&
                 (file.kind === 'file' || policy.rename || policy.delete) && (
                   <EntryActions
-                    key={file.version + policy.rename + policy.delete + Boolean(file.inPlayer)}
+                    key={file.version + policy.rename + policy.delete}
                     file={file}
                     policy={policy}
                   />

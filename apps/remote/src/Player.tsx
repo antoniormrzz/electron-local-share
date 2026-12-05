@@ -1,3 +1,4 @@
+import { playbackSocket, mediaRef } from './playback';
 import { useEffect, useRef, useState } from 'react';
 import type { SharedFile } from '@givetron/protocol';
 import Icon from './Icon';
@@ -16,10 +17,7 @@ export default function Player({ file, close }: { file: SharedFile; close: () =>
   }
   const { relative, version } = file;
   useEffect(() => {
-    const address = new URL('/playback', location.href);
-    address.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    address.search = new URLSearchParams({ file: relative, version }).toString();
-    const socket = new WebSocket(address);
+    const socket = playbackSocket({ relative, version });
     lease.current = socket;
     socket.onmessage = (event) => {
       if (event.data === 'ready') setStatus('ready');
@@ -41,6 +39,7 @@ export default function Player({ file, close }: { file: SharedFile; close: () =>
       {status === 'ready' ? (
         file.media === 'video' ? (
           <video
+            ref={mediaRef}
             src={'/api/file/' + file.url}
             controls
             playsInline
@@ -50,6 +49,7 @@ export default function Player({ file, close }: { file: SharedFile; close: () =>
           />
         ) : (
           <audio
+            ref={mediaRef}
             src={'/api/file/' + file.url}
             controls
             autoPlay

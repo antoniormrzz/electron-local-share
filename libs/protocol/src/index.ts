@@ -3,7 +3,7 @@ export interface SharedFile {
   preview?: 'image' | 'video';
   relative: string;
   version: string;
-  inPlayer?: boolean;
+  inUse?: boolean;
   media?: 'audio' | 'video';
   name: string;
   size: string;
