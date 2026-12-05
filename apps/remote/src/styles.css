@@ -213,7 +213,7 @@ button {
   margin-top: 20px;
   display: flow-root;
 }
-.player button {
+.player > button {
   float: right;
   font-size: 0.85rem;
 }
@@ -588,4 +588,46 @@ footer svg {
     font-size: 2.45rem;
     margin: 4px 0;
   }
+}
+
+.subtitle-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.cc-button {
+  min-width: 44px;
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.03em;
+}
+.cc-button[data-active='true'] {
+  background: var(--accent);
+}
+.subtitle-option {
+  display: block;
+  text-align: left;
+  width: 100%;
+  border: 0;
+  background: none;
+  overflow-wrap: anywhere;
+}
+.subtitle-option[aria-pressed='true'] {
+  background: var(--soft);
+  font-weight: 700;
+}
+.subtitle-option[aria-pressed='true']::after {
+  content: '';
+  float: right;
+  width: 6px;
+  height: 12px;
+  margin: 2px 6px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.subtitle-menu {
+  max-height: 80dvh;
+  overflow-y: auto;
 }

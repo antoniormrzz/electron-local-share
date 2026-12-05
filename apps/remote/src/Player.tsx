@@ -1,9 +1,18 @@
 import { playbackSocket, mediaRef } from './playback';
 import { useEffect, useRef, useState } from 'react';
 import type { SharedFile } from '@givetron/protocol';
+import CaptionedVideo from './CaptionedVideo';
 import Icon from './Icon';
 
-export default function Player({ file, close }: { file: SharedFile; close: () => void }) {
+export default function Player({
+  file,
+  files,
+  close,
+}: {
+  file: SharedFile;
+  files: SharedFile[];
+  close: () => void;
+}) {
   const [status, setStatus] = useState<'opening' | 'ready' | 'failed' | 'ended'>('opening');
   const [attempt, setAttempt] = useState(0);
   const lease = useRef<WebSocket | null>(null);
@@ -36,18 +45,17 @@ export default function Player({ file, close }: { file: SharedFile; close: () =>
         <Icon name="close" />
       </button>
       <h2>{file.name}</h2>
+      {file.media === 'video' && (
+        <CaptionedVideo
+          file={file}
+          files={files}
+          active={status === 'ready'}
+          ended={() => finish('ended')}
+          failed={() => finish('failed')}
+        />
+      )}
       {status === 'ready' ? (
-        file.media === 'video' ? (
-          <video
-            ref={mediaRef}
-            src={'/api/file/' + file.url}
-            controls
-            playsInline
-            autoPlay
-            onEnded={() => finish('ended')}
-            onError={() => finish('failed')}
-          />
-        ) : (
+        file.media !== 'video' && (
           <audio
             ref={mediaRef}
             src={'/api/file/' + file.url}

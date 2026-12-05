@@ -217,7 +217,14 @@ function FileViewer({
           }}
         />
       )}
-      {video && <Player key={video.version} file={video} close={() => setVideo(null)} />}
+      {video && (
+        <Player
+          key={video.version}
+          file={video}
+          files={phase === 'error' ? [] : files}
+          close={() => setVideo(null)}
+        />
+      )}
       {phase === 'loading' ? (
         <p role="status">Loading files…</p>
       ) : phase === 'error' ? (
