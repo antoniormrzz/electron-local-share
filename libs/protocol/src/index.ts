@@ -87,17 +87,18 @@ export interface UploadEntry {
 export function selectionError(files: readonly UploadEntry[], limits = uploadLimits) {
   if (!files.length || files.length > limits.files)
     return 'Choose between 1 and ' + limits.files + ' files.';
+  const maximum = limits.bytes >= 1e9 ? limits.bytes / 1e9 + ' GB' : limits.bytes + ' bytes';
   let total = 0;
   for (const file of files) {
     if (!Number.isSafeInteger(file?.size) || file.size < 0 || file.size > limits.bytes)
-      return 'A file exceeds the size limit.';
+      return 'Each file must be ' + maximum + ' or smaller.';
     total += file.size;
   }
-  return total > limits.bytes ? 'The selection exceeds the total size limit.' : '';
+  return total > limits.bytes ? 'Choose files totaling ' + maximum + ' or less.' : '';
 }
 
 export const privateUploadName = (name: string) =>
-  name.toLowerCase().startsWith('.givetron-upload-');
+  /^\.givetron-upload-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(name);
 
 export function uploadNames(name: string): string[] {
   if (!portableName(name) || privateUploadName(name)) return [];

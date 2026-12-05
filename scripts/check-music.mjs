@@ -97,6 +97,16 @@ export async function checkMusic(page, folder, server) {
   await button('Pause').click();
   await page.getByRole('link', { name: 'Parent folder', exact: true }).click();
   await row(page, 'Listening room').click();
+  await button('Play').click();
+  await row(page, 'Second.png').click();
+  const photos = page.getByRole('dialog', { name: 'Image viewer' });
+  await photos.getByRole('img', { name: 'Second.png' }).waitFor();
+  assert(
+    await repeated.evaluate(
+      (a) => a === document.querySelector('.music-player audio') && !a.paused,
+    ),
+  );
+  await photos.getByRole('button', { name: 'Close image viewer' }).click();
   await row(page, 'Clip.webm').click();
   await page.locator('.player video').waitFor();
   await player.waitFor({ state: 'hidden' });

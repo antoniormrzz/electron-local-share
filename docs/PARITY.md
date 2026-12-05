@@ -1,5 +1,13 @@
 # Givetron verification
 
+## 2.3 images, uploads and new folders
+
+All 36 automated tests passed on macOS. The native writer and folder helper used disposable shares. Cases included concurrent name collisions, independent permissions, interrupted uploads, private staging recovery, a replaced destination, and exact count and byte boundaries. The 5 GB limit was checked arithmetically and with reduced limits on real streams.
+
+The headless mobile-width viewer exercised private slideshows in two paired browsers, music continuing under photos, the multi-file review sheet, browsing during upload, retry after a lost response, and live removal of write controls. The Apple silicon disk image was mounted read-only for checksum, architecture, signature, and packaged viewer checks.
+
+Linux and Windows native writes and physical phone file pickers, camera rolls, and touch gestures remain unverified for 2.3. The Linux container engine was unavailable on this Mac.
+
 ## 2.2 music and edit-lock checks
 
 The macOS run passed 24 automated tests. Headless Chromium exercised the bundled viewer using generated MP3 and WAV files and a second independently paired browser. It checked unfiltered queue order after a search, folder navigation and Back, watcher-driven renames, next-track metadata loading, natural advancement, repeat-one playback, rapid skipping, video takeover, an unreadable recording, and teardown on Stop and Reset.

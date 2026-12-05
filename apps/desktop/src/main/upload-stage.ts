@@ -38,11 +38,15 @@ export class UploadStages {
   remember(record: Identity) {
     if (!this.records) return;
     mkdirSync(this.records, { recursive: true, mode: 0o700 });
-    writeFileSync(path.join(this.records, record.name), JSON.stringify(record), {
-      flag: 'wx',
-      mode: 0o600,
-      flush: true,
-    });
+    writeFileSync(
+      path.join(this.records, record.name),
+      JSON.stringify({ ...record, ownerPid: process.pid }),
+      {
+        flag: 'wx',
+        mode: 0o600,
+        flush: true,
+      },
+    );
   }
   discard(record: Identity) {
     if (!/^\.givetron-upload-[\da-f-]{36}$/.test(record.name)) return;
@@ -82,7 +86,16 @@ export class UploadStages {
       if (!/^\.givetron-upload-[\da-f-]{36}$/.test(name)) continue;
       try {
         const record = JSON.parse(readFileSync(path.join(this.records, name), 'utf8'));
-        if (record.name === name) this.discard(record);
+        if (record.name !== name) continue;
+        if (Number.isInteger(record.ownerPid) && record.ownerPid > 0) {
+          try {
+            process.kill(record.ownerPid, 0);
+            continue;
+          } catch (err) {
+            if ((err as NodeJS.ErrnoException).code !== 'ESRCH') continue;
+          }
+        }
+        this.discard(record);
       } catch {
         /* An unreadable receipt gives no authority to remove its file. */
       }

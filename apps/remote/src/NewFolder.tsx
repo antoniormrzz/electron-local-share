@@ -2,8 +2,9 @@ import { useRef, useState } from 'react';
 import { portableName } from '@givetron/protocol';
 import Icon from './Icon';
 
-export default function NewFolder({ dir }: { dir: string }) {
+export default function NewFolder({ dir, folderKey }: { dir: string; folderKey: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const openedKey = useRef(folderKey);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -18,7 +19,7 @@ export default function NewFolder({ dir }: { dir: string }) {
       const res = await fetch('/api/folders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dir, name }),
+        body: JSON.stringify({ dir, name, folderKey: openedKey.current }),
       });
       if (!res.ok)
         throw new Error(
@@ -38,6 +39,7 @@ export default function NewFolder({ dir }: { dir: string }) {
         aria-label="New folder"
         title="New folder"
         onClick={() => {
+          openedKey.current = folderKey;
           setName('');
           setError('');
           dialog.current?.showModal();

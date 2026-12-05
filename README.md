@@ -10,6 +10,10 @@ Browse subfolders, search the current folder, and preview supported images and v
 
 Tap a song to start the folder music player. The queue follows the full source folder in its displayed order and updates as files change. You can search or browse elsewhere while listening. Expand the bottom player for seeking, previous, shuffle and repeat. Starting a video closes the music queue.
 
+Tap a photo to open the folder slideshow. Swipe or use the arrows to move between images. Play advances every five seconds and loops through the folder while your music continues.
+
+Enable **Allow uploads** or **Allow new folders** in desktop Settings to give paired browsers those actions. Select up to 100 files and 5 GB per upload batch. The review sheet keeps its original destination while you browse. Saved files appear automatically. Matching filenames receive a numbered suffix.
+
 ![Givetron’s desktop sharing window](website/assets/desktop.webp)
 
 [Product website](https://givetron.netlify.app/) · [Published downloads](https://github.com/antoniormrzz/electron-local-share/releases) · [Distribution guide](docs/DISTRIBUTION.md) · [Verification report](docs/PARITY.md)

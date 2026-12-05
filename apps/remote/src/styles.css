@@ -502,3 +502,90 @@ footer svg {
 .image-viewer .icon-button:hover {
   background: #394031;
 }
+
+.upload-sheet {
+  width: min(30rem, 100% - 24px);
+  max-height: min(85dvh, 48rem);
+  overscroll-behavior: contain;
+  padding: 18px;
+}
+.sheet-heading,
+.sheet-actions,
+.upload-destination,
+.upload-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sheet-heading h2 {
+  flex: 1;
+}
+.upload-destination {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.upload-destination svg {
+  width: 18px;
+}
+.upload-sheet p {
+  margin: 8px 0;
+}
+.upload-sheet progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--focus);
+}
+.upload-list {
+  margin: 16px 0;
+  max-height: 38dvh;
+  overflow-y: auto;
+}
+.upload-list li {
+  align-items: flex-start;
+  padding: 10px 0;
+}
+.upload-list li div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.upload-list strong,
+.upload-list small {
+  display: block;
+}
+.upload-list li > span {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.upload-list .upload-error {
+  color: var(--ink);
+}
+.sheet-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.sheet-actions .primary-action {
+  background: var(--accent);
+  font-weight: 650;
+}
+.upload-summary {
+  margin: 8px 0;
+}
+@media (max-width: 540px) {
+  .upload-sheet {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: none;
+    border-radius: 14px 14px 0 0;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .heading:has(.list-tools button) {
+    flex-wrap: wrap;
+    gap: 0 8px;
+    margin: 16px 0;
+  }
+  .heading:has(.list-tools button) h1 {
+    font-size: 2.45rem;
+    margin: 4px 0;
+  }
+}

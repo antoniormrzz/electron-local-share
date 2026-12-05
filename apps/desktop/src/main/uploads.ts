@@ -18,7 +18,14 @@ class UploadError extends Error {
   }
 }
 type Item = UploadEntry & { saved?: string };
-type Batch = { owner: string; dir: string; parent: string; items: Item[]; touched: number };
+type Batch = {
+  owner: string;
+  dir: string;
+  parent: string;
+  items: Item[];
+  folderKey: string;
+  touched: number;
+};
 type Active = { owner: string; abort: AbortController; remaining: number; done?: Promise<void> };
 export interface UploadOptions {
   profile?: string;
@@ -29,7 +36,7 @@ type Config = {
   stages: UploadStages;
   authorize: (req: Request) => boolean;
   visible: (name: string) => boolean;
-  destination: (dir: string) => Promise<string>;
+  destination: (dir: string, expected: string) => Promise<string>;
   changed: () => void;
 } & UploadOptions;
 
@@ -137,12 +144,12 @@ export function installUploads(app: Express, c: Config) {
       .find((s) => s.startsWith('givetron_session='))!;
   app.post('/api/uploads', express.json({ limit: '100kb' }), async (req, res) => {
     try {
-      const { dir, files } = req.body ?? {};
-      if (typeof dir !== 'string' || !Array.isArray(files))
+      const { dir, files, folderKey } = req.body ?? {};
+      if (typeof dir !== 'string' || typeof folderKey !== 'string' || !Array.isArray(files))
         throw new UploadError(400, 'Invalid upload selection.');
       const error = selectionError(files, limits);
       if (error) throw new UploadError(413, error);
-      const parent = await c.destination(dir);
+      const parent = await c.destination(dir, folderKey);
       if (!c.authorize(req)) throw new UploadError(403, 'Uploads are unavailable.');
       const session = owner(req);
       const now = Date.now();
@@ -162,9 +169,10 @@ export function installUploads(app: Express, c: Config) {
         owner: session,
         dir,
         parent,
+        folderKey,
         touched: now,
         items: files.map((f) => ({
-          name: typeof f?.name === 'string' ? f.name : '',
+          name: portableName(f?.name) ? f.name : '',
           size: f.size,
         })),
       });
@@ -182,17 +190,23 @@ export function installUploads(app: Express, c: Config) {
     batches.delete(req.params.id as string);
     res.status(204).end();
   });
-  app.post('/api/uploads/:id/:index', async (req, res) => {
+  app.post(['/api/uploads/:id/:index', '/api/uploads/:id/:index/status'], async (req, res) => {
     const id = String(req.params.id),
       index = String(req.params.index);
     const batch = batches.get(id);
     if (!batch || batch.owner !== owner(req) || !/^(0|[1-9]\d?)$/.test(index)) {
-      res.sendStatus(404);
+      res.status(404).json({
+        error:
+          'This upload session has ended. Check the destination folder before selecting the file again.',
+      });
       return;
     }
     const item = batch.items[Number(index)];
     if (!item) {
-      res.sendStatus(404);
+      res.status(404).json({
+        error:
+          'This upload session has ended. Check the destination folder before selecting the file again.',
+      });
       return;
     }
     batch.touched = Date.now();
@@ -207,6 +221,10 @@ export function installUploads(app: Express, c: Config) {
     if (active.size >= 2 || [...active].some((a) => a.owner === batch.owner)) {
       res.set('Retry-After', '1');
       reply(res, new UploadError(429, 'Waiting for another upload to finish.'));
+      return;
+    }
+    if (req.path.endsWith('/status')) {
+      res.status(204).end();
       return;
     }
     const task: Active = { owner: batch.owner, remaining: item.size, abort: new AbortController() };
@@ -228,7 +246,7 @@ export function installUploads(app: Express, c: Config) {
     }
     async function transfer() {
       if (!batch || !item) return;
-      if ((await c.destination(batch.dir)) !== batch.parent)
+      if ((await c.destination(batch.dir, batch.folderKey)) !== batch.parent)
         throw new UploadError(409, 'The destination folder changed.');
       const free = await space();
       if (free < [...active].reduce((sum, a) => sum + a.remaining, 0))
@@ -269,7 +287,7 @@ export function installUploads(app: Express, c: Config) {
         if (code === 5) throw new UploadError(507, 'The desktop ran out of space.');
         if (code !== 0)
           throw new UploadError(503, 'The desktop could not finish writing the file.');
-        if ((await c.destination(batch.dir)) !== batch.parent)
+        if ((await c.destination(batch.dir, batch.folderKey)) !== batch.parent)
           throw new UploadError(409, 'The destination folder changed.');
         check();
         for (const candidate of uploadNames(item.name)) {

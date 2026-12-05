@@ -4,11 +4,12 @@ import { isMusic, type Song } from './music-queue';
 import Icon from './Icon';
 import Player from './Player';
 import EntryActions from './EntryActions';
+import Uploads, { type UploadAction } from './Uploads';
 import NewFolder from './NewFolder';
 import ImageViewer from './ImageViewer';
 import Thumbnail from './Thumbnail';
 import { useConnection } from './use-connection';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { searchFiles } from '@givetron/protocol';
 import type { SharedFile, ViewerPolicy } from '@givetron/protocol';
 import './styles.css';
@@ -86,6 +87,7 @@ const probe = document.createElement('audio');
 const playable = (file: SharedFile): file is Song =>
   isMusic(file) && !!probe.canPlayType(file.audioType);
 function Workspace(props: ViewProps) {
+  const uploader = useRef<UploadAction>(null);
   const [music, setMusic] = useState<Selection | null>(null);
   const hidden =
     props.policy.hideDotfiles && music?.dir.split('/').some((name) => name.startsWith('.'));
@@ -95,6 +97,7 @@ function Workspace(props: ViewProps) {
       <FileViewer
         key={props.dir + ':' + props.policy.hideDotfiles}
         {...props}
+        upload={(key) => uploader.current?.open(key)}
         selectSong={(song, all) =>
           setMusic((prev) => ({
             song,
@@ -105,6 +108,9 @@ function Workspace(props: ViewProps) {
         }
         stopMusic={() => setMusic(null)}
       />
+      {props.policy.upload && (
+        <Uploads ref={uploader} dir={props.dir} hideDotfiles={props.policy.hideDotfiles} />
+      )}
       {music && !hidden && (
         <MusicPlayer
           key={music.number}
@@ -126,14 +132,17 @@ function FileViewer({
   policy,
   navigate,
   selectSong,
+  upload,
   stopMusic,
 }: ViewProps & {
+  upload: (key: string) => void;
   selectSong: (file: Song, all: SharedFile[]) => void;
   stopMusic: () => void;
 }) {
+  const photoOpener = useRef<HTMLAnchorElement>(null);
   const [photo, setPhoto] = useState<SharedFile | null>(null);
   const [video, setVideo] = useState<SharedFile | null>(null);
-  const { files, phase, retry, recheck } = useListing(dir, revision);
+  const { files, phase, retry, recheck, folderKey } = useListing(dir, revision);
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
   useEffect(() => {
@@ -148,7 +157,19 @@ function FileViewer({
       <div className="heading">
         <h1>Shared files</h1>
         <div className="list-tools">
-          {policy.createFolder && <NewFolder dir={dir} />}
+          {policy.upload && folderKey && phase === 'ready' && (
+            <button
+              className="icon-button"
+              title="Upload files"
+              aria-label="Upload files"
+              onClick={() => upload(folderKey)}
+            >
+              <Icon name="upload" />
+            </button>
+          )}
+          {policy.createFolder && folderKey && phase === 'ready' && (
+            <NewFolder dir={dir} folderKey={folderKey} />
+          )}
           {phase === 'ready' && (
             <span className="count">
               {files.length} {files.length === 1 ? 'item' : 'items'}
@@ -187,7 +208,13 @@ function FileViewer({
         <ImageViewer
           files={phase === 'error' ? [] : files}
           start={photo}
-          close={() => setPhoto(null)}
+          close={() => {
+            setPhoto(null);
+            requestAnimationFrame(() => {
+              if (photoOpener.current?.isConnected)
+                photoOpener.current.focus({ preventScroll: true });
+            });
+          }}
         />
       )}
       {video && <Player key={video.version} file={video} close={() => setVideo(null)} />}
@@ -229,6 +256,7 @@ function FileViewer({
                     ) {
                       e.preventDefault();
                       if (file.preview === 'image') {
+                        photoOpener.current = e.currentTarget;
                         setVideo(null);
                         setPhoto(file);
                       } else if (playable(file)) {

@@ -1,4 +1,6 @@
 const paths = {
+  upload: 'M12 16V3m-5 5 5-5 5 5M4 16v4h16v-4',
+  folder: 'M3 6h6l3 3h9v11H3z',
   folderPlus: 'M3 7V5h6l3 3h9v12H3zM12 11v6m-3-3h6',
   music: 'M9 18V6l11-3v12M9 18c0 4-7 5-7 1s7-5 7-1Zm11-3c0 4-7 5-7 1s7-5 7-1Z',
   play: 'm7 4 13 8-13 8z',

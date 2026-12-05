@@ -1,6 +1,6 @@
 // Only link to assets returned by GitHub for this published release.
 const repo = 'antoniormrzz/electron-local-share';
-const tag = 'v2.2.0';
+const tag = 'v2.3.0';
 const formats = {
   apple: /-arm64\.dmg$/i,
   intel: /-x64\.dmg$/i,
@@ -39,7 +39,7 @@ async function showDownloads() {
   }
   if (available)
     document.getElementById('availability').textContent =
-      'Download version 2.2.0 for your computer.';
+      'Download version 2.3.0 for your computer.';
 }
 showDownloads().catch(() => {
   /* The release index remains available when GitHub is offline. */

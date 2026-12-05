@@ -17,22 +17,19 @@ export default function ImageViewer({
   const [selected, select] = useState({ version: start.version, index: 0 });
   const [failed, setFailed] = useState<Set<string>>(() => new Set());
   const [playing, setPlaying] = useState(false);
-  const [ready, setReady] = useState('');
-  const [loaded, setLoaded] = useState('');
   const [visible, setVisible] = useState(!document.hidden);
   const images = files.filter((f) => f.preview === 'image' && !failed.has(f.version));
   const found = images.findIndex((f) => f.version === selected.version);
-  const index = found < 0 ? Math.min(selected.index, images.length - 1) : found;
+  const index = found < 0 ? (images.length ? selected.index % images.length : -1) : found;
   const current = images[index];
   const version = current?.version;
-  const relative = current?.relative;
+  if (playing && images.length < 2) setPlaying(false);
   if (current && (selected.version !== version || selected.index !== index))
     select({ version: current.version, index });
   function move(step: number) {
     const next = (index + step + images.length) % images.length;
     if (images[next]) select({ version: images[next].version, index: next });
   }
-  const advance = useEffectEvent(() => move(1));
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
@@ -43,24 +40,6 @@ export default function ImageViewer({
       document.removeEventListener('visibilitychange', sync);
     };
   }, []);
-  useEffect(() => {
-    if (!version || !relative) return;
-    const ws = playbackSocket({ relative, version });
-    ws.onmessage = (event) => {
-      if (event.data === 'ready') setReady(version);
-    };
-    ws.onclose = () => setFailed((prev) => new Set(prev).add(version));
-    return () => {
-      ws.onclose = ws.onmessage = null;
-      ws.close();
-    };
-  }, [relative, version]);
-  const multiple = images.length > 1;
-  useEffect(() => {
-    if (!playing || !visible || !version || loaded !== version || !multiple) return;
-    const timer = setTimeout(advance, 5000);
-    return () => clearTimeout(timer);
-  }, [playing, visible, loaded, version, multiple]);
   const url =
     current && '/api/file/' + current.url + '?version=' + encodeURIComponent(current.version);
   return (
@@ -114,18 +93,17 @@ export default function ImageViewer({
             move(dx < 0 ? 1 : -1);
         }}
       >
-        {current && ready === version && url ? (
-          <img
-            key={version}
-            src={url}
-            alt={current.name}
-            onLoad={() => setLoaded(current.version)}
-            onError={() => setFailed((prev) => new Set(prev).add(current.version))}
+        {current && url ? (
+          <Slide
+            key={current.version}
+            file={current}
+            url={url}
+            playing={playing && visible}
+            advance={() => move(1)}
+            failed={() => setFailed((prev) => new Set(prev).add(current.version))}
           />
         ) : (
-          <p role="status">
-            {current ? 'Opening image…' : 'No viewable images remain in this folder.'}
-          </p>
+          <p role="status">No viewable images remain in this folder.</p>
         )}
       </div>
       {images.length > 1 && (
@@ -149,5 +127,46 @@ export default function ImageViewer({
         </div>
       )}
     </dialog>
+  );
+}
+
+function Slide({
+  file,
+  url,
+  playing,
+  advance,
+  failed,
+}: {
+  file: SharedFile;
+  url: string;
+  playing: boolean;
+  advance: () => void;
+  failed: () => void;
+}) {
+  const [ready, setReady] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const advanceSlide = useEffectEvent(advance);
+  const unavailable = useEffectEvent(failed);
+  const { relative, version } = file;
+  useEffect(() => {
+    const socket = playbackSocket({ relative, version });
+    socket.onmessage = (event) => {
+      if (event.data === 'ready') setReady(true);
+    };
+    socket.onclose = () => unavailable();
+    return () => {
+      socket.onmessage = socket.onclose = null;
+      socket.close();
+    };
+  }, [relative, version]);
+  useEffect(() => {
+    if (!playing || !loaded) return;
+    const timer = setTimeout(advanceSlide, 5000);
+    return () => clearTimeout(timer);
+  }, [playing, loaded]);
+  return ready ? (
+    <img src={url} alt={file.name} onLoad={() => setLoaded(true)} onError={failed} />
+  ) : (
+    <p role="status">Opening image…</p>
   );
 }

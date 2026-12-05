@@ -244,6 +244,7 @@ export async function startShare(
     try {
       const relative = req.query.dir ?? '';
       const parent = await directory(relative);
+      const folderInfo = await lstat(parent.path, { bigint: true });
       const entries = await readdir(parent.path, { withFileTypes: true });
       const files: (SharedFile & { mtime: number })[] = [];
       for (const entry of entries) {
@@ -303,6 +304,9 @@ export async function startShare(
         }
       }
       if (!sameFile(parent.info, (await directory(relative)).info)) throw new Error();
+      if (Number(folderInfo.ino) !== parent.info.ino || typeof relative !== 'string')
+        throw new Error();
+      res.set('X-Givetron-Folder', folderKey(relative, folderInfo));
       files.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
       res.json(
         files
@@ -334,7 +338,12 @@ export async function startShare(
       pairings.accepts(req.headers.cookie)
     );
   }
-  async function destination(dir: string) {
+  function folderKey(dir: string, info: BigIntStats) {
+    return createHmac('sha256', versionKey)
+      .update(JSON.stringify([dir, String(info.dev), String(info.ino), String(info.birthtimeNs)]))
+      .digest('base64url');
+  }
+  async function destination(dir: string, expected?: string) {
     const parent = await directory(dir);
     const info = await lstat(parent.path, { bigint: true });
     if (
@@ -343,6 +352,8 @@ export async function startShare(
       Number(info.ino) !== parent.info.ino
     )
       throw new Error();
+    if (expected !== undefined && expected !== folderKey(dir, info))
+      throw new Error('The destination folder changed.');
     return info.ino.toString();
   }
   const uploads = installUploads(app, {
@@ -364,13 +375,18 @@ export async function startShare(
     },
     express.json({ limit: '8kb' }),
     async (req, res) => {
-      const { dir, name } = req.body ?? {};
-      if (!portableName(name) || !visible(name) || typeof dir !== 'string') {
+      const { dir, name, folderKey } = req.body ?? {};
+      if (
+        !portableName(name) ||
+        !visible(name) ||
+        typeof dir !== 'string' ||
+        typeof folderKey !== 'string'
+      ) {
         res.status(400).json({ error: 'Choose a portable folder name of up to 255 bytes.' });
         return;
       }
       try {
-        const parent = await destination(dir);
+        const parent = await destination(dir, folderKey);
         if (
           !mayWrite(req, 'createFolder') ||
           ![...dir.split('/').filter(Boolean), name].every(visible)

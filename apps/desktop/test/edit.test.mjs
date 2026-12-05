@@ -237,11 +237,19 @@ test('a pending thumbnail emits no lock changes and permits edits', async (t) =>
 
 test('new folders require permission and create one portable child without replacing an entry', async (t) => {
   const f = await fixture(t);
-  const create = (dir, name, origin = f.server.url) =>
+  const create = async (dir, name, origin = f.server.url) =>
     fetch(f.server.url + '/api/folders', {
       method: 'POST',
       headers: { cookie: f.cookie, origin, 'content-type': 'application/json' },
-      body: JSON.stringify({ dir, name }),
+      body: JSON.stringify({
+        dir,
+        name,
+        folderKey: (
+          await fetch(f.server.url + '/api/filelist?dir=' + encodeURIComponent(dir), {
+            headers: { cookie: f.cookie },
+          })
+        ).headers.get('x-givetron-folder'),
+      }),
     });
   assert.equal((await create('', 'First')).status, 403);
   f.server.setPolicy({ ...defaultPolicy, createFolder: true });

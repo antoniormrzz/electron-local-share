@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdir, readdir, rm, readFile, writeFile, rename, stat, lstat } from 'node:fs/promises';
 import { request } from 'node:http';
 import path from 'node:path';
@@ -35,16 +36,24 @@ async function setup(t, options = {}) {
       .get('set-cookie')
       .split(';')[0];
   const cookie = await pair();
+  let stopped;
+  const stop = () => (stopped ??= server.stop());
   t.after(async () => {
-    await server.stop();
+    await stop();
     await rm(work, { recursive: true, force: true });
   });
   const headers = { cookie, origin: server.url };
-  const manifest = (files, dir = 'Album', sender = headers) =>
+  const manifest = async (files, dir = 'Album', sender = headers) =>
     fetch(server.url + '/api/uploads', {
       method: 'POST',
       headers: { ...sender, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dir, files }),
+      body: JSON.stringify({
+        dir,
+        files,
+        folderKey: (
+          await fetch(server.url + '/api/filelist?dir=' + encodeURIComponent(dir), { headers })
+        ).headers.get('x-givetron-folder'),
+      }),
     });
   async function batch(files, dir) {
     const r = await manifest(files, dir);
@@ -60,7 +69,7 @@ async function setup(t, options = {}) {
       body,
     });
   };
-  return { server, root, work, profile, pair, headers, manifest, batch, send };
+  return { server, stop, root, work, profile, pair, headers, manifest, batch, send };
 }
 test('upload limits use decimal GB and collision names remain portable', () => {
   assert.equal(selectionError([{ name: 'x', size: 5_000_000_000 }]), '');
@@ -176,11 +185,23 @@ test('recovery uses the private receipt and preserves a replacement and unrelate
   const file = path.join(f.root, staged);
   await writeFile(file, 'unfinished');
   stages.remember(stages.identify(staged, String((await lstat(file, { bigint: true })).ino)));
+  stages.recover();
+  assert.equal(await readFile(file, 'utf8'), 'unfinished');
+  const formerOwner = Number(
+    execFileSync(process.execPath, ['-p', 'process.pid'], { encoding: 'utf8' }),
+  );
+  async function markAbandoned() {
+    const receipt = path.join(stages.records, staged);
+    const record = JSON.parse(await readFile(receipt, 'utf8'));
+    await writeFile(receipt, JSON.stringify({ ...record, ownerPid: formerOwner }));
+  }
+  await markAbandoned();
   await rename(file, path.join(f.root, 'moved'));
   await writeFile(file, 'personal file');
   stages.recover();
   assert.equal(await readFile(file, 'utf8'), 'personal file');
   stages.remember(stages.identify(staged, String((await lstat(file, { bigint: true })).ino)));
+  await markAbandoned();
   stages.recover();
   assert(!(await readdir(f.root)).includes(staged));
 });
@@ -198,3 +219,58 @@ test('concurrent browsers save distinct names in the same folder', async (t) => 
   const names = await Promise.all(replies.map(async (r) => (await r.json()).name));
   assert.deepEqual(names.sort(), ['Twin (1).txt', 'Twin.txt']);
 });
+test('a reviewed destination cannot be redirected before starting a batch or creating a folder', async (t) => {
+  const f = await setup(t);
+  const dir = 'Album';
+  const key = (
+    await fetch(f.server.url + '/api/filelist?dir=Album', { headers: f.headers })
+  ).headers.get('x-givetron-folder');
+  await rename(path.join(f.root, dir), path.join(f.root, 'Original'));
+  await mkdir(path.join(f.root, dir));
+  f.server.setPolicy({ ...defaultPolicy, upload: true, createFolder: true });
+  for (const [route, body] of [
+    ['uploads', { files: [{ name: 'File', size: 0 }] }],
+    ['folders', { name: 'Child' }],
+  ]) {
+    const res = await fetch(f.server.url + '/api/' + route, {
+      method: 'POST',
+      headers: { ...f.headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ dir, folderKey: key, ...body }),
+    });
+    assert.equal(res.status, 409);
+  }
+  assert.deepEqual(await readdir(path.join(f.root, dir)), []);
+});
+for (const interruption of ['disconnect', 'reset', 'stop']) {
+  test(interruption + ' during an upload discards only the unfinished file', async (t) => {
+    const f = await setup(t);
+    const id = await f.batch([
+      { name: 'Saved.txt', size: 2 },
+      { name: 'Incomplete.txt', size: 2048 },
+    ]);
+    assert.equal((await f.send(id, 0, 'ok')).status, 201);
+    const req = request(f.server.url + '/api/uploads/' + id + '/1', {
+      method: 'POST',
+      headers: { ...f.headers, 'content-type': 'multipart/form-data; boundary=testPart' },
+    });
+    req.on('error', () => {});
+    try {
+      req.write(
+        '--testPart\r\nContent-Disposition: form-data; name="file"; filename="upload"\r\n\r\n' +
+          'm'.repeat(500),
+      );
+      await t.waitFor(async () => {
+        const name = (await readdir(f.root)).find((n) => n.startsWith('.givetron-upload-'));
+        return name && (await stat(path.join(f.root, name))).size > 0;
+      });
+      if (interruption === 'disconnect') req.destroy();
+      if (interruption === 'reset') f.server.reset();
+      if (interruption === 'stop') await f.stop();
+      await t.waitFor(async () => (await readdir(f.root)).length === 1);
+      assert.deepEqual(await readdir(path.join(f.root, 'Album')), ['Saved.txt']);
+      assert.equal(await readFile(path.join(f.root, 'Album', 'Saved.txt'), 'utf8'), 'ok');
+    } finally {
+      req.destroy();
+    }
+  });
+}
