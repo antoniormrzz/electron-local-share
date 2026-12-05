@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Givetron user guide · Pair a browser, play media and share files</title>
+    <meta
+      name="description"
+      content="Learn to pair a browser, add SRT and WebVTT subtitles, play music and slideshows, and manage uploads and file permissions in Givetron."
+    />
+    <meta name="theme-color" content="#151812" />
+    <link rel="canonical" href="https://givetron.netlify.app/guide.html" />
+    <link rel="icon" href="assets/logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="./"
+          ><img src="assets/logo.svg" width="44" height="44" alt="" />Givetron</a
+        >
+        <nav aria-label="Main"><a href="./">Home</a><a href="./#downloads">Downloads</a></nav>
+      </header>
+      <main id="main" class="guide">
+        <h1>User guide</h1>
+        <div class="guide-layout">
+          <nav class="contents" aria-label="Guide topics">
+            <a href="#pair">Share and pair</a>
+            <a href="#connections">Connections and startup</a>
+            <a href="#browse">Browse and download</a>
+            <a href="#subtitles">Video and subtitles</a>
+            <a href="#music">Music player</a>
+            <a href="#photos">Photos and slideshows</a>
+            <a href="#permissions">Permissions and folders</a>
+            <a href="#uploads">Upload files</a>
+          </nav>
+          <div class="guide-text">
+            <section id="pair">
+              <h2>Share a folder and pair a browser</h2>
+              <ol>
+                <li>
+                  Open Givetron on the computer that holds the files. In the
+                  <strong>Settings</strong> cog, select <strong>Choose folder</strong> under
+                  <strong>Connection settings</strong>, then
+                  <strong>Save connection settings</strong>. A fresh install starts with the
+                  <code>givetronshare</code> folder in your home directory and port
+                  <code>3000</code>.
+                </li>
+                <li>
+                  Return to the main screen with the back arrow and select
+                  <strong>Start sharing</strong>. Connect the phone or second computer to the same
+                  local network. It can use Wi-Fi even if the host uses Ethernet.
+                </li>
+                <li>
+                  Scan the QR code and open it in the browser you’ll use for Givetron.
+                  Alternatively, use <strong>Copy pairing URL</strong> on the desktop and open the
+                  entire link in that browser. Each successful pairing uses up the invitation. Use
+                  the current QR code or pairing URL for the next browser.
+                </li>
+                <li>
+                  Once the viewer says <strong>Connected</strong>, bookmark the short address.
+                  <strong>Copy URL</strong> copies it on the desktop. That browser can now open the
+                  short address and direct file links. A new browser, private window, or browser
+                  whose cookies were cleared needs its own scan.
+                </li>
+              </ol>
+              <p>
+                If the camera preview opens an empty page, use <strong>Copy pairing URL</strong> and
+                open the current, complete link directly in your usual browser. If the desktop
+                address itself is unreachable, check that sharing is on, both devices can reach each
+                other on the network, and the selected network connection belongs to that network.
+              </p>
+            </section>
+            <section id="connections">
+              <h2>Manage connections and desktop startup</h2>
+              <ul>
+                <li>
+                  <strong>Network connection and port.</strong> Stop sharing before changing the
+                  folder, port, or adapter. Leave <strong>Network connection</strong> on
+                  <strong>Automatic</strong>, or select the interface with the Wi-Fi or Ethernet
+                  address your visitors can reach. Select <strong>Save connection settings</strong>,
+                  return to the main screen, and start sharing again. Use the displayed address if
+                  it changed.
+                </li>
+                <li>
+                  <strong>Remember or revoke access.</strong> Changing the shared folder keeps your
+                  paired browsers. To choose who can see the next folder, use
+                  <strong>Reset connections</strong> in Settings. Confirm to disconnect everyone and
+                  invalidate their remembered access, then share the fresh QR code. Givetron
+                  remembers up to 32 browser sessions, each for up to a year.
+                </li>
+                <li>
+                  <strong>Tray and login.</strong> Closing the desktop window keeps sharing running.
+                  Use the Givetron tray or menu bar icon to see the sharing status, reopen the
+                  window, start or stop sharing, or quit. Turn on <strong>Start at login</strong> in
+                  the installed app to launch it when you sign in. Sharing starts off each time the
+                  app launches.
+                </li>
+                <li>
+                  <strong>End a session.</strong> Select <strong>Stop sharing</strong> to disconnect
+                  viewers and cut off active streams and transfers. Browsers you’ve paired can
+                  reconnect when you share again. The connection uses local HTTP, so choose a
+                  network you trust.
+                </li>
+              </ul>
+            </section>
+            <section id="browse">
+              <h2>Browse, search and download</h2>
+              <p>
+                Open a folder by tapping its name. Folders appear first in alphabetical order,
+                followed by files ordered by most recently modified. Tap <code>../</code> to go up
+                one level or <strong>Givetron</strong> at the top to return to the shared folder.
+                The shared folder is the top of the browser view.
+              </p>
+              <p>
+                Type part of a filename in the search box. Results update after you pause typing and
+                cover the current folder only. Clear the search to see everything again. Changes
+                made on the desktop or by another visitor appear automatically. The header shows the
+                connection status, and the viewer follows your device’s light or dark appearance.
+              </p>
+              <p>
+                Open a file’s three-dot menu and choose <strong>Download</strong> to save a copy.
+                Image and video thumbnails are generated in the viewer’s memory. Showing a thumbnail
+                creates no preview file on the host and leaves the original available for edits.
+              </p>
+            </section>
+            <section id="subtitles">
+              <h2>Watch a video with subtitles</h2>
+              <p>
+                Tap the video’s filename to open the player. Use its playback controls to pause or
+                seek, <strong>CC</strong> below the video to choose captions, and
+                <strong>×</strong> to close the player. If the browser can’t play that video format,
+                use <strong>Download</strong> in the file’s menu to open a copy in another player.
+              </p>
+              <h3>Make subtitles available to everyone</h3>
+              <ol>
+                <li>
+                  Put each subtitle file in the <strong>same folder</strong> as the video. Copy the
+                  video filename exactly, including spaces, punctuation and capitalization, up to
+                  its last extension. Add a language tag if you have one, then <code>.srt</code> or
+                  <code>.vtt</code>. For example, the following five files can sit together.
+                  <pre><code>Night Train.mp4
+Night Train.srt
+Night Train.en.srt
+Night Train.es.srt
+Night Train.pt-BR.vtt</code></pre>
+                </li>
+                <li>
+                  Open <strong>Night Train.mp4</strong>, tap <strong>CC</strong>, and select a
+                  track. The untagged file appears as <strong>Default</strong>. The other three are
+                  labeled by language. When two tracks have the same language label, the menu adds
+                  their file formats. You can add tracks while the video is open. Place them on the
+                  desktop or use the viewer’s <strong>Upload files</strong> action if the host has
+                  enabled it.
+                </li>
+                <li>
+                  Switch tracks at any time or choose <strong>Off</strong>. Captions start off on a
+                  fresh browser. The viewer remembers a selected language and looks for it on the
+                  next video, trying another variant of the same language if necessary. If no match
+                  exists, captions stay off for that video. Choosing <strong>Off</strong> is also
+                  remembered. An untagged <strong>Default</strong> track applies to the current
+                  video.
+                </li>
+              </ol>
+              <h3>Use a subtitle file from your own device</h3>
+              <p>
+                Open the video, tap <strong>CC → Open subtitle file…</strong>, and choose an SRT or
+                WebVTT file from your phone or computer. Its name can be different from the video’s.
+                Only your browser uses this track, and the desktop’s upload switch can stay off.
+                Pick it again when you reopen the video. Givetron reads subtitles in browser memory
+                and uses the timing in the file.
+              </p>
+              <h3>Write or troubleshoot a subtitle</h3>
+              <p>
+                Save a plain-text file as UTF-8 with a real <code>.srt</code> extension. Here is a
+                complete first cue for <code>Night Train.en.srt</code>. It appears from one to four
+                seconds into the video.
+              </p>
+              <pre><code>1
+00:00:01,000 --&gt; 00:00:04,000
+The train leaves at dawn.</code></pre>
+              <p>
+                Leave a blank line between cues and number the next one <code>2</code>. For a
+                translation, copy the file, keep the numbers and times, and translate the caption
+                lines. For example, the same cue in <code>Night Train.es.srt</code> could read “El
+                tren sale al amanecer.”
+              </p>
+              <p>
+                If a language is missing from <strong>CC</strong>, check the folder, spelling, and
+                true extension, especially <code>.srt.txt</code>. If a listed track shows no text,
+                select it and seek to a cue’s time. Each file can be up to <strong>4 MiB</strong>.
+                Use UTF-8 for either format, or UTF-16 with a byte-order mark for SRT. A WebVTT file
+                starts with <code>WEBVTT</code> and a blank line.
+              </p>
+            </section>
+            <section id="music">
+              <h2>Listen to a folder of music</h2>
+              <p>
+                Tap a playable song to open the bottom player. Its queue contains the playable songs
+                directly in that song’s folder, in the same newest-first order as the full file
+                list. Searching for one song still lets you hear the next song in the folder.
+                Browsing elsewhere keeps the original queue playing. Songs in nested folders have
+                their own queues.
+              </p>
+              <p>
+                Expand the player to seek, go back or forward, toggle shuffle, or cycle repeat
+                through off, all songs, and one song. Only one song plays at a time in your browser.
+                Where supported, the player prepares the next track, softens transitions, and
+                responds to your device’s media controls. MP3, M4A, AAC, WAV, Ogg, Opus, FLAC and
+                WebM audio playback depend on the browser’s format support. Opening a video closes
+                the music player. Opening a photo lets the music continue.
+              </p>
+            </section>
+            <section id="photos">
+              <h2>View photos or play a slideshow</h2>
+              <p>
+                Tap a photo to view it on its own. Swipe, use the on-screen arrows, or press the
+                left and right arrow keys to move through pictures in that folder.
+                <strong>Play slideshow</strong> advances every five seconds and wraps to the first
+                photo. The slideshow uses the full folder’s images even if you started from search
+                results. Each viewer controls their own slideshow.
+              </p>
+              <p>
+                Use the download icon to save the displayed image,
+                <strong>Pause slideshow</strong> to stay on it, or <strong>×</strong> or Escape to
+                close. Supported image types include JPEG, PNG, GIF, WebP, AVIF and BMP when your
+                browser can display them.
+              </p>
+            </section>
+            <section id="permissions">
+              <h2>Choose what visitors can change</h2>
+              <p>
+                The desktop <strong>Settings</strong> switches apply to all paired browsers.
+                <strong>Allow uploads</strong>, <strong>Allow new folders</strong>,
+                <strong>Allow rename</strong>, and <strong>Allow delete</strong> each start off.
+                Switch one on or off while sharing and the corresponding controls appear or
+                disappear on connected devices. <strong>Hide dotfiles</strong> starts on and hides
+                files and folders whose names begin with a dot, including <code>.DS_Store</code>.
+              </p>
+              <ul>
+                <li>
+                  <strong>Rename a file.</strong> Open its three-dot menu, choose
+                  <strong>Rename file</strong>, enter the new filename including its extension, and
+                  confirm. Choose an unused name.
+                </li>
+                <li>
+                  <strong>Delete a file.</strong> Open its menu, choose
+                  <strong>Delete file</strong>, check the name, and confirm. This removes the file
+                  from the shared disk. Removing a shortcut removes the link itself.
+                </li>
+                <li>
+                  <strong>File in use.</strong> Close the player or image viewer on every device
+                  that has the file open, and let active transfers finish or cancel them. Pausing
+                  playback keeps the file open. Once released, the rename and delete actions return.
+                </li>
+                <li>
+                  <strong>Create a folder.</strong> Browse to the intended parent, tap
+                  <strong>New folder</strong> (the folder-plus icon), enter a name, and choose
+                  <strong>Create folder</strong>. If that name exists, choose another. To rename or
+                  delete a folder, use the host computer.
+                </li>
+              </ul>
+              <p>
+                Use a single filename or folder name that works on macOS, Windows and Linux. Names
+                may contain spaces and Unicode letters and must fit within 255 UTF-8 bytes and 255
+                UTF-16 code units, including the extension. Avoid control characters, trailing
+                spaces or periods, Windows device names such as <code>CON</code> or
+                <code>NUL</code>, and characters such as <code>&lt; &gt; : &quot; / \ | ? *</code>.
+              </p>
+            </section>
+            <section id="uploads">
+              <h2>Upload files to the current folder</h2>
+              <ol>
+                <li>
+                  Have the host enable <strong>Allow uploads</strong>. In the paired browser,
+                  navigate to the destination folder, tap <strong>Upload files</strong> (the up
+                  arrow), and select one or more files.
+                </li>
+                <li>
+                  Check the destination, names, count and total size, then tap
+                  <strong>Upload</strong>. Each selection can contain up to
+                  <strong>100 files</strong> and <strong>5 GB total</strong> (5,000,000,000 bytes).
+                  The same 5 GB limit applies to an individual file.
+                </li>
+                <li>
+                  Follow each file through <strong>Sending</strong>, <strong>Saving…</strong>, and
+                  <strong>Saved</strong>. <strong>Keep browsing</strong> lets you leave the progress
+                  sheet without changing the destination. Return to the progress indicator to see
+                  the result. <strong>Cancel remaining</strong> stops the unfinished work and keeps
+                  files already saved. <strong>Retry unsaved files</strong> retries the rest.
+                </li>
+              </ol>
+              <p>
+                Completed uploads appear automatically. If a name already exists, Givetron tries
+                available names such as <code>Photo (1).jpg</code>, preserving the extension and
+                shortening the stem if needed. It tries up to 20 names including the original. If
+                none is free, give the file a different name on your device and select it again.
+                Existing files are preserved.
+              </p>
+            </section>
+          </div>
+        </div>
+      </main>
+      <footer>
+        <a href="./">Givetron</a>
+        <p>MIT License · <a href="https://github.com/antoniormrzz">Antonio Ramirez</a></p>
+      </footer>
+    </div>
+  </body>
+</html>
