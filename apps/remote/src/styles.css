@@ -628,8 +628,55 @@ footer svg {
   transform: rotate(45deg);
 }
 .subtitle-menu {
-  max-height: 80dvh;
+  clear: both;
+  margin-top: 8px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--paper);
+}
+.subtitle-menu .sheet-heading h2 {
+  font-size: 1.2rem;
+  margin: 0;
+}
+.cc-button span {
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 0 2px;
+  margin-right: 4px;
+  font-size: 0.75em;
+}
+.pick-subtitle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--focus);
+}
+.subtitle-tracks {
+  max-height: 30dvh;
   overflow-y: auto;
+}
+.subtitle-timing {
+  min-width: 0;
+  border: 0;
+  border-block: 1px solid var(--rule);
+  margin: 4px 0;
+  padding: 4px 0 10px;
+}
+.subtitle-timing legend {
+  font-weight: 650;
+}
+.subtitle-timing output {
+  color: var(--muted);
+}
+.subtitle-timing div {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.subtitle-timing button {
+  padding-inline: 8px;
 }
 
 .resume-actions {

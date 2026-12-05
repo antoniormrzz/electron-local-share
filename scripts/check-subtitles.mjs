@@ -18,7 +18,11 @@ export async function checkSubtitles(page, root, server) {
     path.join(folder, 'Film.en.vtt'),
     'WEBVTT\n\n00:00.000 --> 01:00:00.000\nEnglish cue',
   );
+  for (const language of ['da', 'de', 'fi', 'fr', 'it', 'pt', 'ro', 'sv', 'uk']) {
+    await writeFile(path.join(folder, 'Film.' + language + '.srt'), srt('First', 'Second'));
+  }
   const original = await readdir(folder);
+  const viewport = page.viewportSize();
   const peerContext = await page.context().browser().newContext();
   const peer = await peerContext.newPage();
   const cc = (p) => p.getByRole('button', { name: 'Subtitles', exact: true });
@@ -74,15 +78,41 @@ export async function checkSubtitles(page, root, server) {
     await page.locator('.file').filter({ hasText: 'Film.tr.srt' }).waitFor({ state: 'hidden' });
     await open(page, 'Film.webm');
     const video = await page.locator('.player video').elementHandle();
+    await page.setViewportSize({ width: 320, height: 640 });
     await cc(page).click();
+    const deviceButton = menu(page).getByRole('button', { name: 'Open from this device…' });
+    assert(
+      await deviceButton.evaluate((button) => {
+        const tracks = document.querySelector('.subtitle-tracks');
+        return (
+          button.getBoundingClientRect().bottom <= tracks.getBoundingClientRect().top &&
+          tracks.scrollHeight > tracks.clientHeight &&
+          !tracks.scrollTop &&
+          document.documentElement.scrollWidth <= innerWidth
+        );
+      }),
+    );
     await menu(page).getByRole('button', { name: 'Turkish', exact: true }).waitFor();
     assert.equal(reads.length, 0);
     await menu(page).getByRole('button', { name: 'Turkish', exact: true }).click();
     await cue(page, 'Bir');
+    const timing = (p, name) => menu(p).getByRole('button', { name, exact: true }).click();
+    await cc(page).click();
+    await timing(page, 'Earlier 0.5s');
+    await cue(page, 'İki');
+    assert.equal(await video.evaluate((v) => v.textTracks[0].cues.length), 1);
+    await timing(page, 'Reset');
+    await cue(page, 'Bir');
+    assert.equal(await video.evaluate((v) => v.textTracks[0].cues.length), 2);
+    await timing(page, 'Later 0.5s');
+    await page.waitForFunction(
+      () => document.querySelector('.player video').textTracks[0].activeCues.length === 0,
+    );
+    await menu(page).getByRole('button', { name: 'Close subtitles' }).click();
     await video.evaluate((v) => {
       v.currentTime = 0.8;
     });
-    await cue(page, 'İki');
+    await cue(page, 'Bir');
     assert.equal((await fetch(reads[0])).status, 403);
 
     await peer.goto(server.pairingUrl);
@@ -91,13 +121,18 @@ export async function checkSubtitles(page, root, server) {
     assert.equal(await peer.locator('video track').count(), 0);
     await choose(peer, 'English');
     await cue(peer, 'English cue');
-    await cue(page, 'İki');
+    await cue(page, 'Bir');
     await video.evaluate(async (v) => {
       v.loop = true;
       await v.play();
     });
     await choose(page, 'English');
     await cue(page, 'English cue');
+    await cc(page).click();
+    await timing(page, 'Earlier 0.5s');
+    assert.equal(await video.evaluate((v) => v.textTracks[0].cues[0].endTime), 3599.5);
+    await cue(page, 'English cue');
+    await menu(page).getByRole('button', { name: 'Close subtitles' }).click();
     assert(await video.evaluate((v) => v === document.querySelector('.player video') && !v.paused));
     await video.evaluate((v) => {
       v.pause();
@@ -105,7 +140,7 @@ export async function checkSubtitles(page, root, server) {
       v.currentTime = 0.8;
     });
     await choose(page, 'Turkish');
-    await cue(page, 'İki');
+    await cue(page, 'Bir');
     await writeFile(path.join(folder, 'Film.tr.srt'), srt('Yeni', 'Güncel'));
     await cue(page, 'Güncel');
     assert(
@@ -123,16 +158,38 @@ export async function checkSubtitles(page, root, server) {
     };
     page.on('request', noteRequest);
     await cc(page).click();
-    const picker = page.waitForEvent('filechooser');
-    await menu(page).getByRole('button', { name: 'Open subtitle file…' }).click();
-    await (
-      await picker
-    ).setFiles({
-      name: 'Private.srt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from(srt('Local first', 'Local second')),
-    });
+    async function selectPrivate(first, second) {
+      const picker = page.waitForEvent('filechooser');
+      await deviceButton.click();
+      await (
+        await picker
+      ).setFiles({
+        name: 'Private.srt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from(srt(first, second)),
+      });
+    }
+    await selectPrivate('Local first', 'Local second');
     await cue(page, 'Local second');
+    await cc(page).click();
+    const cancelled = page.waitForEvent('filechooser');
+    await deviceButton.click();
+    await (await cancelled).setFiles([]);
+    await cue(page, 'Local second');
+    await timing(page, 'Later 0.5s');
+    await cue(page, 'Local first');
+    await menu(page).getByRole('button', { name: 'Close subtitles' }).click();
+    await page.getByRole('button', { name: 'Close player' }).click();
+    await open(page, 'Film.webm');
+    await cc(page).click();
+    await selectPrivate('Local first', 'Local second');
+    await page.locator('.player video').evaluate((v) => {
+      v.currentTime = 0.8;
+    });
+    await cue(page, 'Local first');
+    await cc(page).click();
+    await selectPrivate('Other first', 'Other second');
+    await cue(page, 'Other second');
     page.off('request', noteRequest);
     assert.deepEqual(posts, []);
     assert.deepEqual((await readdir(folder)).sort(), original.sort());
@@ -202,5 +259,6 @@ export async function checkSubtitles(page, root, server) {
   } finally {
     page.off('request', observe);
     await peerContext.close();
+    if (viewport) await page.setViewportSize(viewport);
   }
 }
