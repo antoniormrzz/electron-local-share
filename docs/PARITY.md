@@ -1,5 +1,33 @@
 # Givetron verification
 
+## 2.5.0 pre-GitHub review · December 5, 2026
+
+**Ready to open a PR. Public release verification remains open.** The tested commit was `d539a696fc5fd715257e41b7f2a68febdd600e2a` on `givetron-rewrite`. The review used a clean local clone on macOS 27.2.1 ARM64, Node 24.22.3 and pnpm 12.26.0. Tests used disposable shares, generated files and the checked-in WebM. No personal media was needed.
+
+| Area                         | Result                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Branch contents              | Reviewed the cumulative rewrite against local `master` at `829a05e`, including legacy removals, workspace manifests and tracked assets. A credential-pattern and media scan of the 35 incoming commits before the review found no matching credentials or personal media. The tracked playback fixture is a generated WebM.                                                                  |
+| Dependency and build checks  | Frozen install, full dependency audit, formatting, lint, TypeScript checks, production build and all **51 tests** passed, with zero skips. The audit returned zero known vulnerabilities after updating the Linux packaging dependency chain. A fixture exercised the patched installer's ASAR reader and package move.                                                                      |
+| Access and data integrity    | Reviewed the pairing middleware, WebSocket authorization, IPC sender checks, permissions and native file helpers. Tests exercised direct file access before pairing, reset, active transfers on Stop, outside-folder sentinels, staged uploads, guarded document saves, expiry, conflicts and two viewers competing for a lease.                                                             |
+| Browser and desktop renderer | Headless Chrome passed the phone-width sharing, watcher, media, subtitles, resume, slideshow, upload, document and settings flows. A new packaged-shell assertion checks that saving connection settings preserves the editing switch through relaunch. The native-shell assertion awaits the packaged runner jobs.                                                                          |
+| Website                      | The actual static pages loaded their images and fit widths of 320, 390, 768 and 1280 pixels. Simulated GitHub responses confirmed the offline and draft fallbacks, one link for a partial release and seven links for a complete release.                                                                                                                                                    |
+| Release workflows            | Both workflows passed actionlint 1.7.12. The version verifier accepted v2.5.0 and rejected v2.4.0. Fixture tests rejected missing, duplicated, wrong-version and misplaced package assets. Four isolated shell fixtures checked the draft and explicit annotated-tag publication branches with stubbed commands. No GitHub workflow or release was created during this review.               |
+| Apple silicon package        | Built a fresh DMG, verified its SHA-256, read-only mount, ad hoc signature, bundle version and CPU architecture of the app and editing helper. Inspected the ASAR for the main, preload and renderer entries. Headless Chrome passed with the mounted viewer assets and native editing helper served by the source test server. The image ejected and the disposable shares were cleaned up. |
+
+The local DMG is `apps/desktop/out/candidates/v2.5.0/Givetron-2.5.0-arm64.dmg`. Its SHA-256 is `72d84be085ec7ad75053576b7ea17b94a972e527fb58d733c68cf507d22f362e`. Its sibling `SHA256SUMS` covers that build alone.
+
+### Findings addressed
+
+- **Moderate dependency advisory.** The DEB and RPM builders pulled in glob 7.2.3 through two paths. The lockfile now uses glob 14.0.7 and ASAR 4.3.4 for the affected installer. The audit includes development dependencies.
+- **Release correctness.** Counting seven files allowed an incorrect package set. Staging now requires the expected version, name and originating build for each package. The website also matches exact filenames. All workspace versions, the website target and release notes are checked before packaging.
+- **CI coverage.** Pull requests now run native file tests on Windows x64 and macOS ARM64 alongside Linux x64 and a headless browser run. Manual release builds validate the entire package set with read-only repository permissions. Only the tagged release job receives write access.
+
+### Remaining release checks
+
+Run the hosted PR jobs and the artifact-only packaging matrix before a public release. The current candidate still needs native Windows ZIP, Intel Mac DMG, and Linux x64 and ARM64 DEB/RPM execution. The local Docker daemon was unavailable. The 2.5.0 Apple silicon check did not launch the Electron window or exercise the real tray, picker or OS login item. The macOS compiler warns that the helper's `sandbox_init` API is deprecated. Folder-isolation tests passed on this host. Repeat the write checks on each supported macOS runner.
+
+Use physical iOS Safari and Android Chrome for QR pairing, file and subtitle selection, fullscreen captions, background audio and the editing keyboard. Check packaged Start, Stop, tray, login and relaunch on each desktop OS. The macOS build is ad hoc signed, Windows is unsigned and the Linux packages have no publisher signature.
+
 ## Plain-text documents
 
 All 48 automated desktop tests passed on macOS. Fixture tests covered UTF-8 validation, exact byte limits, BOM and line endings, permission preservation, stale revisions, duplicate filenames, links and hard links, swapped folders, simultaneous edit requests, and permission changes or Stop during a staged save.
