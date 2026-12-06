@@ -1,7 +1,7 @@
 {
   "name": "@givetron/desktop",
   "productName": "Givetron",
-  "version": "2.5.1",
+  "version": "2.5.2",
   "private": true,
   "description": "Paired folder sharing over the local network.",
   "author": "Antonio Ramirez",
