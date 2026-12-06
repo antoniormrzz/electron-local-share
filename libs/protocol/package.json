@@ -1,6 +1,6 @@
 {
   "name": "@givetron/protocol",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts"

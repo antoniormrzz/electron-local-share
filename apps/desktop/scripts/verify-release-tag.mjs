@@ -10,6 +10,4 @@ for (const dir of ['apps/desktop', 'apps/remote', 'libs/protocol'])
   if (JSON.parse(await read(dir + '/package.json')).version !== version)
     throw new Error(`Version mismatch in ${dir}.`);
 if (!(await read(`docs/releases/${tag}.md`)).trim()) throw new Error('Missing release notes.');
-if (!(await read('website/downloads.js')).includes(`const version = '${version}';`))
-  throw new Error('Website release version mismatch.');
-console.info(`Verified ${tag}, four package versions, website target and release notes.`);
+console.info(`Verified ${tag}, four package versions and release notes.`);

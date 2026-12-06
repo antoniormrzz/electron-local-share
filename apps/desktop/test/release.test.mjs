@@ -50,10 +50,12 @@ test('website keeps unavailable downloads as text and links only the published p
   const script = await readFile(new URL('downloads.js', website), 'utf8');
   const html = await readFile(new URL('index.html', website), 'utf8');
   const keys = [...html.matchAll(/data-package="([^"]+)"/g)].map((m) => m[1]);
-  const tag = 'v' + manifest.version;
+  const version = `${Number(manifest.version.split('.')[0]) + 1}.0.0`;
+  const tag = 'v' + version;
   const repo = 'antoniormrzz/electron-local-share';
   const assets = Object.values(releasePackages)
     .flat()
+    .map((name) => name.replace(manifest.version, version))
     .map((name) => ({
       name,
       browser_download_url: `https://github.com/${repo}/releases/download/${tag}/${name}`,
@@ -69,9 +71,10 @@ test('website keeps unavailable downloads as text and links only the published p
         found.set(key, link.href);
       },
     }));
+    let requested;
     await vm.runInNewContext(script, {
       fetch: async (url) => {
-        assert.equal(url, `https://api.github.com/repos/${repo}/releases/tags/${tag}`);
+        requested = url;
         if (payload instanceof Error) throw payload;
         return { ok: !!payload, json: async () => payload };
       },
@@ -81,9 +84,10 @@ test('website keeps unavailable downloads as text and links only the published p
         getElementById: () => note,
       },
     });
+    assert.equal(requested, `https://api.github.com/repos/${repo}/releases/latest`);
     assert.equal(
       note.textContent,
-      found.size ? `Download version ${manifest.version} for your computer.` : 'fallback',
+      found.size ? `Download version ${version} for your computer.` : 'fallback',
     );
     return found;
   }
@@ -93,6 +97,7 @@ test('website keeps unavailable downloads as text and links only the published p
     { ...release, draft: true },
     { ...release, prerelease: true },
     { ...release, tag_name: 'v0.0.0' },
+    { ...release, tag_name: 'latest' },
     { ...release, assets: [] },
   ])
     assert.equal((await links(payload)).size, 0);

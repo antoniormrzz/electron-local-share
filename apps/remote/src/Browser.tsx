@@ -9,6 +9,7 @@ import NewFolder from './NewFolder';
 import ImageViewer from './ImageViewer';
 import TextDocument, { type DocumentTarget } from './TextDocument';
 import Thumbnail from './Thumbnail';
+import { ThumbnailQueue } from './thumbnail-queue';
 import { useConnection } from './use-connection';
 import { useEffect, useRef, useState } from 'react';
 import { isTextDocument, searchFiles } from '@givetron/protocol';
@@ -60,6 +61,7 @@ export default function Browser() {
       {connection.status === 'Connected' ? (
         <Workspace
           dir={dir}
+          documentOpen={!!documentTarget}
           openDocument={openDocument}
           navigate={navigate}
           revision={connection.revision}
@@ -101,6 +103,7 @@ type ViewProps = {
   dir: string;
   revision: number;
   policy: ViewerPolicy;
+  documentOpen: boolean;
   openDocument: (target: DocumentTarget) => void;
   navigate: (e: React.MouseEvent<HTMLAnchorElement>, dir: string) => void;
 };
@@ -109,6 +112,8 @@ const probe = document.createElement('audio');
 const playable = (file: SharedFile): file is Song =>
   isMusic(file) && !!probe.canPlayType(file.audioType);
 function Workspace(props: ViewProps) {
+  const [thumbnails] = useState(() => new ThumbnailQueue());
+  useEffect(() => thumbnails.connect(), [thumbnails]);
   const uploader = useRef<UploadAction>(null);
   const [music, setMusic] = useState<Selection | null>(null);
   const hidden =
@@ -119,6 +124,8 @@ function Workspace(props: ViewProps) {
       <FileViewer
         key={props.dir + ':' + props.policy.hideDotfiles}
         {...props}
+        thumbnails={thumbnails}
+        busy={!!music || props.documentOpen}
         upload={(key) => uploader.current?.open(key)}
         selectSong={(song, all) =>
           setMusic((prev) => ({
@@ -157,14 +164,20 @@ function FileViewer({
   openDocument,
   upload,
   stopMusic,
+  thumbnails,
+  busy,
 }: ViewProps & {
   upload: (key: string) => void;
   selectSong: (file: Song, all: SharedFile[]) => void;
   stopMusic: () => void;
+  thumbnails: ThumbnailQueue;
+  busy: boolean;
 }) {
   const photoOpener = useRef<HTMLAnchorElement>(null);
   const [photo, setPhoto] = useState<SharedFile | null>(null);
   const [video, setVideo] = useState<SharedFile | null>(null);
+  const pausePreviews = busy || !!video || !!photo;
+  useEffect(() => thumbnails.setPaused(pausePreviews), [thumbnails, pausePreviews]);
   const { files, phase, retry, recheck, folderKey } = useListing(dir, revision);
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
@@ -273,7 +286,7 @@ function FileViewer({
         <ul>
           {filtered.map((file) => (
             <li key={file.url}>
-              <Thumbnail key={file.version} file={file} />
+              <Thumbnail key={file.version} file={file} queue={thumbnails} />
               {file.kind === 'link' || file.kind === 'restricted' ? (
                 <div className="file">
                   <strong>{file.name}</strong>

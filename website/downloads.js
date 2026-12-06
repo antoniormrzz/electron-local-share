@@ -1,27 +1,28 @@
 // The package labels stay readable when the release is unavailable.
 const repo = 'antoniormrzz/electron-local-share';
-const version = '2.5.0';
-const tag = 'v' + version;
-const filenames = {
-  apple: `Givetron-${version}-arm64.dmg`,
-  intel: `Givetron-${version}-x64.dmg`,
-  windows: `Givetron-win32-x64-${version}.zip`,
-  xdeb: `givetron_${version}_amd64.deb`,
-  adeb: `givetron_${version}_arm64.deb`,
-  xrpm: `givetron-${version}-1.x86_64.rpm`,
-  arpm: `givetron-${version}-1.arm64.rpm`,
-};
 async function showDownloads() {
-  const res = await fetch(`https://api.github.com/repos/${repo}/releases/tags/${tag}`);
+  const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`);
   if (!res.ok) return;
   const release = await res.json();
   if (
     release?.draft !== false ||
     release.prerelease !== false ||
-    release.tag_name !== tag ||
+    typeof release.tag_name !== 'string' ||
+    !/^v\d+\.\d+\.\d+$/.test(release.tag_name) ||
     !Array.isArray(release.assets)
   )
     return;
+  const tag = release.tag_name;
+  const version = tag.slice(1);
+  const filenames = {
+    apple: `Givetron-${version}-arm64.dmg`,
+    intel: `Givetron-${version}-x64.dmg`,
+    windows: `Givetron-win32-x64-${version}.zip`,
+    xdeb: `givetron_${version}_amd64.deb`,
+    adeb: `givetron_${version}_arm64.deb`,
+    xrpm: `givetron-${version}-1.x86_64.rpm`,
+    arpm: `givetron-${version}-1.arm64.rpm`,
+  };
   let available = 0;
   for (const item of document.querySelectorAll('[data-package]')) {
     const name = filenames[item.dataset.package];

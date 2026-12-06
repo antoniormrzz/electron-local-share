@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { checkDocuments } from './check-documents.mjs';
 import { checkUploads } from './check-uploads.mjs';
+import { checkThumbnails } from './check-thumbnails.mjs';
 import { checkImages } from './check-images.mjs';
 import { checkResume } from './check-resume.mjs';
 import { checkSubtitles } from './check-subtitles.mjs';
@@ -96,6 +97,7 @@ try {
   assert.equal(await page.locator('li').count(), 0);
   await page.getByRole('searchbox').fill('');
   await page.clock.runFor(250);
+  await page.clock.resume();
   const previewPaths = new Set();
   page.on('request', (request) => {
     const url = new URL(request.url());
@@ -104,11 +106,7 @@ try {
   });
   await page.locator('.file').filter({ hasText: 'Listening room' }).click();
   await page.getByText('Clip.webm', { exact: true }).waitFor();
-  await page.waitForFunction(
-    () =>
-      [...document.querySelectorAll('canvas')].length === 2 &&
-      [...document.querySelectorAll('canvas')].every((c) => c.style.opacity === '1'),
-  );
+  await page.waitForFunction(() => document.querySelectorAll('.thumbnail canvas').length === 2);
   assert.deepEqual([...previewPaths].sort(), [
     '/api/thumbnail/Listening%20room/Clip.webm',
     '/api/thumbnail/Listening%20room/Cover.png',
@@ -137,7 +135,6 @@ try {
   await page.goBack();
   await page.getByText('Example.txt', { exact: true }).waitFor();
   assert.deepEqual(await readdir(folder, { recursive: true }), before);
-  await page.clock.resume();
   const menu = (name) => page.getByRole('button', { name: 'Actions for ' + name, exact: true });
   const choose = async (name, action) => {
     await menu(name).click();
@@ -201,6 +198,7 @@ try {
   await crumbs.getByText(longName, { exact: true }).waitFor();
   await page.getByRole('link', { name: 'Givetron', exact: true }).click();
   await crumbs.waitFor({ state: 'hidden' });
+  await checkThumbnails(page, folder, server);
   await checkImages(page, folder, server);
   await checkUploads(page, folder, server);
   await checkDocuments(page, folder, server);
