@@ -34,9 +34,13 @@ static HANDLE open_child(HANDLE parent, wchar_t *name, DWORD access, DWORD shari
     attributes.Attributes = OBJ_CASE_INSENSITIVE;
     HANDLE file;
     IO_STATUS_BLOCK status;
-    if (NtOpenFile(&file, access | FILE_READ_ATTRIBUTES | SYNCHRONIZE, &attributes, &status,
-                   sharing, FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT) < 0 ||
-        !GetFileInformationByHandle(file, info)) return INVALID_HANDLE_VALUE;
+    NTSTATUS opened = NtOpenFile(&file, access | FILE_READ_ATTRIBUTES | SYNCHRONIZE, &attributes, &status,
+                   sharing, FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT);
+    if (opened < 0) {
+        SetLastError(RtlNtStatusToDosError(opened));
+        return INVALID_HANDLE_VALUE;
+    }
+    if (!GetFileInformationByHandle(file, info)) return INVALID_HANDLE_VALUE;
     return file;
 }
 
@@ -44,30 +48,60 @@ static HANDLE lock_child(HANDLE parent, wchar_t *name, DWORD access, BY_HANDLE_F
     return open_child(parent, name, access, FILE_SHARE_READ, info);
 }
 
-static int copy_security(HANDLE from, HANDLE to) {
-    SECURITY_INFORMATION flags = OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+static PSECURITY_DESCRIPTOR file_security(HANDLE file) {
+    const SECURITY_INFORMATION fields = OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
     DWORD size = 0;
-    GetKernelObjectSecurity(from, flags, NULL, 0, &size);
+    GetKernelObjectSecurity(file, fields, NULL, 0, &size);
+    if (!size) return NULL;
     PSECURITY_DESCRIPTOR sd = malloc(size);
-    SECURITY_DESCRIPTOR_CONTROL control;
+    if (sd && !GetKernelObjectSecurity(file, fields, sd, size, &size)) {
+        free(sd);
+        return NULL;
+    }
+    return sd;
+}
+
+static int copy_security(HANDLE from, HANDLE to) {
+    PSECURITY_DESCRIPTOR original = file_security(from), stage = file_security(to);
+    PSID owner, staged_owner, group, staged_group;
+    SECURITY_DESCRIPTOR_CONTROL control, staged_control;
+    PACL acl, staged_acl;
+    BOOL unused, present, staged_present;
     DWORD revision;
-    if (!sd) return 0;
-    if (!GetKernelObjectSecurity(from, flags, sd, size, &size) ||
-        !GetSecurityDescriptorControl(sd, &control, &revision)) {
-        free(sd);
-        return 0;
+    BOOL ok = FALSE;
+    if (!original || !stage ||
+        !GetSecurityDescriptorOwner(original, &owner, &unused) || !GetSecurityDescriptorOwner(stage, &staged_owner, &unused) ||
+        !GetSecurityDescriptorGroup(original, &group, &unused) || !GetSecurityDescriptorGroup(stage, &staged_group, &unused) ||
+        !owner || !staged_owner || !group || !staged_group ||
+        !GetSecurityDescriptorControl(original, &control, &revision) || !GetSecurityDescriptorControl(stage, &staged_control, &revision) ||
+        !GetSecurityDescriptorDacl(original, &present, &acl, &unused) ||
+        !GetSecurityDescriptorDacl(stage, &staged_present, &staged_acl, &unused)) goto done;
+
+    SECURITY_INFORMATION fields = 0;
+    if (!EqualSid(owner, staged_owner)) fields |= OWNER_SECURITY_INFORMATION;
+    if (!EqualSid(group, staged_group)) fields |= GROUP_SECURITY_INFORMATION;
+    if (((control ^ staged_control) & (SE_DACL_PROTECTED | SE_DACL_AUTO_INHERITED)) ||
+        present != staged_present || (acl == NULL) != (staged_acl == NULL) ||
+        (acl && (acl->AclSize != staged_acl->AclSize || memcmp(acl, staged_acl, acl->AclSize)))) {
+        fields |= DACL_SECURITY_INFORMATION;
+        fields |= (control & SE_DACL_PROTECTED) ? PROTECTED_DACL_SECURITY_INFORMATION : UNPROTECTED_DACL_SECURITY_INFORMATION;
+        if ((control & SE_DACL_AUTO_INHERITED) &&
+            !SetSecurityDescriptorControl(original, SE_DACL_AUTO_INHERIT_REQ, SE_DACL_AUTO_INHERIT_REQ)) goto done;
     }
-    // When setting a descriptor, Windows requires both inheritance bits to
-    // preserve the automatic-inheritance marker reported by the original file.
-    if ((control & SE_DACL_AUTO_INHERITED) &&
-        !SetSecurityDescriptorControl(sd, SE_DACL_AUTO_INHERIT_REQ, SE_DACL_AUTO_INHERIT_REQ)) {
-        free(sd);
-        return 0;
-    }
-    if (control & SE_DACL_PROTECTED) flags |= PROTECTED_DACL_SECURITY_INFORMATION;
-    BOOL ok = SetKernelObjectSecurity(to, flags, sd);
-    free(sd);
+    ok = !fields || SetKernelObjectSecurity(to, fields, original);
+done:
+    free(original);
+    free(stage);
     return ok;
+}
+
+static int save_failure(DWORD error) {
+    switch (error) {
+        case ERROR_SHARING_VIOLATION: case ERROR_LOCK_VIOLATION: return 6;
+        case ERROR_ACCESS_DENIED: case ERROR_WRITE_PROTECT: return 7;
+        case ERROR_INVALID_FUNCTION: case ERROR_NOT_SUPPORTED: case ERROR_INVALID_PARAMETER: return 9;
+        default: return 2;
+    }
 }
 
 static uint64_t index_of(BY_HANDLE_FILE_INFORMATION *info) {
@@ -194,15 +228,18 @@ int wmain(int argc, wchar_t **argv) {
         BY_HANDLE_FILE_INFORMATION old;
         FILE_BASIC_INFO attrs;
         original = open_child(parent, leaf, READ_CONTROL | FILE_WRITE_DATA, FILE_SHARE_READ | FILE_SHARE_DELETE, &old);
-        if (original == INVALID_HANDLE_VALUE || old.nNumberOfLinks != 1 ||
-            (old.dwFileAttributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) ||
+        if (original == INVALID_HANDLE_VALUE) return save_failure(GetLastError());
+        if (old.dwFileAttributes & FILE_ATTRIBUTE_READONLY) return 7;
+        if (old.nNumberOfLinks != 1 ||
+            (old.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) ||
             index_of(&old) != _wcstoui64(argv[10], NULL, 10) || !GetFileInformationByHandleEx(original, FileBasicInfo, &attrs, sizeof(attrs)) ||
             (attrs.ChangeTime.QuadPart - 116444736000000000LL) * 100 != _wcstoi64(argv[11], NULL, 10)) return 2;
     }
     if (publishing && (wcscmp(argv[6], replacing ? L"replace" : L"publish") || !part_ok(argv[7]) ||
         wcsncmp(argv[7], L".givetron-upload-",17) || index_of(&info) != _wcstoui64(argv[5],NULL,10))) return 2;
-    HANDLE file = lock_child(publishing ? root : parent, publishing ? argv[7] : leaf, DELETE | (replacing ? WRITE_DAC | WRITE_OWNER : 0), &info);
-    if (file == INVALID_HANDLE_VALUE || info.dwVolumeSerialNumber != _wcstoui64(argv[2], NULL, 10) ||
+    HANDLE file = lock_child(publishing ? root : parent, publishing ? argv[7] : leaf, DELETE | (replacing ? READ_CONTROL | MAXIMUM_ALLOWED : 0), &info);
+    if (file == INVALID_HANDLE_VALUE) return replacing ? save_failure(GetLastError()) : 2;
+    if (info.dwVolumeSerialNumber != _wcstoui64(argv[2], NULL, 10) ||
         index_of(&info) != _wcstoui64(argv[publishing ? 8 : 5], NULL, 10)) return 2;
     if (publishing && (info.nNumberOfLinks != 1 || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
         (((uint64_t)info.nFileSizeHigh << 32) | info.nFileSizeLow) != _wcstoui64(argv[9], NULL, 10))) return 2;
@@ -225,7 +262,7 @@ int wmain(int argc, wchar_t **argv) {
     FILE_RENAME_INFO *rename = calloc(1, size);
     if (!rename) return 2;
     if (replacing) {
-        if (!copy_security(original, file)) return 2;
+        if (!copy_security(original, file)) return 8;
         BY_HANDLE_FILE_INFORMATION last;
         HANDLE current = open_child(parent, leaf, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &last);
         if (current == INVALID_HANDLE_VALUE || index_of(&last) != _wcstoui64(argv[10], NULL, 10) ||
@@ -252,5 +289,7 @@ int wmain(int argc, wchar_t **argv) {
     }
     NTSTATUS result = set_info(file, &status, rename, size, replacing ? 65 : 10);
     if (result < 0) fprintf(stderr, "File rename: NTSTATUS %08lx\n", (unsigned long)result);
-    return result >= 0 ? 0 : result == (NTSTATUS)0xC0000035L ? 4 : 2;
+    if (result >= 0) return 0;
+    if (result == (NTSTATUS)0xC0000035L) return 4;
+    return replacing ? save_failure(RtlNtStatusToDosError(result)) : 2;
 }

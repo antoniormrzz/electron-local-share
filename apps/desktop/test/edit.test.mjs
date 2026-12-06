@@ -236,6 +236,42 @@ test('a pending thumbnail emits no lock changes and permits edits', async (t) =>
   }
 });
 
+test('a movie preview can seek to a distant index within a single byte allowance', async (t) => {
+  const size = 16 * 1024 * 1024;
+  const f = await fixture(t, async (root) => {
+    const video = path.join(root, 'album', 'indexed.mp4');
+    await writeFile(video, '');
+    await truncate(video, size);
+  });
+  const entry = (await f.list()).find((e) => e.media === 'video');
+  const url =
+    f.server.url +
+    '/api/thumbnail/' +
+    entry.url +
+    '?version=' +
+    entry.version +
+    '&preview=' +
+    'a'.repeat(24);
+  const read = (range) => fetch(url, { headers: { cookie: f.cookie, range } });
+  const head = await read('bytes=0-');
+  assert.equal(head.status, 206);
+  const chunk = (await head.arrayBuffer()).byteLength;
+  assert.equal(chunk, 256 * 1024);
+  const tail = await read('bytes=-' + chunk);
+  assert.equal(tail.headers.get('content-range'), `bytes ${size - chunk}-${size - 1}/${size}`);
+  assert.equal((await tail.arrayBuffer()).byteLength, chunk);
+  for (let used = chunk * 2; used < 4 * 1024 * 1024; used += chunk) {
+    const response = await read('bytes=' + used + '-');
+    assert.equal((await response.arrayBuffer()).byteLength, chunk);
+  }
+  assert.equal((await read('bytes=0-1')).status, 429);
+  const playback = await fetch(f.server.url + '/api/file/' + entry.url, {
+    headers: { cookie: f.cookie, range: 'bytes=0-1' },
+  });
+  assert.equal(playback.status, 206);
+  assert.equal((await playback.arrayBuffer()).byteLength, 2);
+});
+
 test('new folders require permission and create one portable child without replacing an entry', async (t) => {
   const f = await fixture(t);
   const create = async (dir, name, origin = f.server.url) =>

@@ -28,7 +28,7 @@ Open a folder by tapping its name. Folders appear first in alphabetical order, f
 
 Type part of a filename in the search box. Results update after you pause typing and cover the current folder only. Clear the search to see everything again. Changes made on the desktop or by another visitor appear automatically. The header shows the connection status, and the viewer follows your device’s light or dark appearance.
 
-Open a file’s three-dot menu and choose **Download** to save a copy. Image and video thumbnails are generated in the viewer’s memory as you browse. For videos, the viewer samples up to 512 KiB from the beginning. If that sample has no usable frame, the video keeps its play icon and you can still open it normally. Showing a thumbnail creates no preview file on the host and leaves the original available for edits.
+Open a file’s three-dot menu and choose **Download** to save a copy. Image and video thumbnails are generated in the viewer’s memory as you browse. For videos, the viewer can seek to the movie index and sample a frame using up to 4 MiB per preview. If the browser cannot decode a frame within that limit, the video keeps its play icon and you can still open it normally. Showing a thumbnail creates no preview file on the host and leaves the original available for edits.
 
 ## Watch a video with subtitles
 

@@ -97,6 +97,41 @@ test('explicit UTF-8 saves, bounded size, no-clobber names and receipts', async 
     false,
   );
 });
+test(
+  'Windows edits with Modify access and preserves the original security descriptor',
+  {
+    skip: process.platform !== 'win32',
+  },
+  async (t) => {
+    const { tmp, folder, call, save } = await fixture(t);
+    // A user with Modify can write files, but cannot take ownership. Apply this
+    // restriction to new files inside our disposable share, including save stages.
+    execFileSync('icacls.exe', [folder, '/deny', '*S-1-1-0:(OI)(CI)(IO)(WO)']);
+    for (const relative of ['root.txt', 'Notes/nested.md']) {
+      const dir = relative.includes('/') ? 'Notes' : '';
+      const dest = path.join(folder, relative);
+      const folderKey = (await call('filelist?dir=' + dir)).headers.get('x-givetron-folder');
+      const initial = { operation: id(), relative, folderKey, text: 'original\r\n' };
+      assert.equal((await save(initial)).status, 200);
+      function permissions() {
+        const snapshot = path.join(tmp, 'save-acl.txt');
+        execFileSync('icacls.exe', [dest, '/save', snapshot]);
+        return readFile(snapshot, 'utf16le');
+      }
+      const acl = await permissions();
+      for (const text of ['new text', 'another line\r\n']) {
+        const { version } = await (await call('document/' + relative)).json();
+        const lease = await call('document-lease', { relative, version, tab: id() });
+        assert.equal(lease.status, 200);
+        const { token } = await lease.json();
+        const result = await save({ relative, folderKey, text, token, version, operation: id() });
+        assert.equal(result.status, 200, await result.text());
+        assert.equal(await readFile(dest, 'utf8'), text);
+        assert.equal(await permissions(), acl);
+      }
+    }
+  },
+);
 test('revoked, stale and redirected document writes leave originals intact', async (t) => {
   const { folder, tmp, server, call, create, save, edit } = await fixture(t);
   const file = path.join(folder, 'Notes/a.txt');

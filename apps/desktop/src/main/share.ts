@@ -642,6 +642,24 @@ export async function startShare(
         }
       },
     );
+  // Bound all byte ranges for one visible video preview, even if the decoder
+  // asks for the entire movie or seeks from its header to a distant keyframe.
+  const previewBudgets = new Map<string, { remaining: number; expires: number }>();
+  const previewLimit = 4 * 1024 * 1024;
+  const previewChunk = 256 * 1024;
+  function previewBudget(key: string) {
+    const now = Date.now();
+    for (const [id, budget] of previewBudgets) {
+      if (budget.expires > now) break;
+      previewBudgets.delete(id);
+    }
+    let budget = previewBudgets.get(key);
+    if (!budget && previewBudgets.size < 512) {
+      budget = { remaining: previewLimit, expires: now + 30000 };
+      previewBudgets.set(key, budget);
+    }
+    return budget;
+  }
   async function serveFile(
     req: Request,
     res: Response,
@@ -751,6 +769,30 @@ export async function startShare(
       if (range === null) {
         res.set('Content-Range', `bytes */${size}`).sendStatus(416);
         return;
+      }
+      if (purpose === 'thumbnail' && req.query.preview !== undefined) {
+        const token = req.query.preview;
+        if (
+          !type?.startsWith('video/') ||
+          typeof token !== 'string' ||
+          !/^[a-f0-9]{24}$/.test(token)
+        ) {
+          res.sendStatus(400);
+          return;
+        }
+        if (req.method !== 'HEAD') {
+          const budget = previewBudget(docOwner(req) + ':' + req.query.version + ':' + token);
+          if (!budget || !budget.remaining || (!range && size > budget.remaining)) {
+            res.status(429).end();
+            return;
+          }
+          if (range)
+            range.end = Math.min(
+              range.end,
+              range.start + Math.min(previewChunk, budget.remaining) - 1,
+            );
+          budget.remaining -= range ? range.end - range.start + 1 : size;
+        }
       }
       if (!type || req.query.download === '1') res.attachment(name);
       res.set({
@@ -915,6 +957,7 @@ export async function startShare(
       documentSaves.clear();
       documents.clear();
       void uploads.reset();
+      previewBudgets.clear();
       pairings.reset();
       invite = newInvite();
       disconnect();
@@ -922,6 +965,7 @@ export async function startShare(
     },
     async stop() {
       stopped = true;
+      previewBudgets.clear();
       const saving = documentSaves.clear();
       documents.clear();
       const closing = new Promise<void>((resolve, reject) => {

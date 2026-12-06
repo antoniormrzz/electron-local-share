@@ -1,4 +1,3 @@
-const videoSampleBytes = 512 * 1024;
 const frameSize = 80;
 type Preview = { target: HTMLElement; url: string; kind: 'image' | 'video'; attempted: boolean };
 
@@ -37,24 +36,6 @@ function captureFrame(asset: HTMLVideoElement | HTMLImageElement) {
 async function renderFrame({ url, kind }: Preview, signal: AbortSignal) {
   const video = kind === 'video' ? document.createElement('video') : null;
   const asset = video ?? new Image();
-  let source = url;
-  let wholeVideo = false;
-  if (video) {
-    const response = await fetch(url, {
-      headers: { Range: `bytes=0-${videoSampleBytes - 1}` },
-      signal,
-      cache: 'no-store',
-    });
-    const length = Number(response.headers.get('Content-Length'));
-    if (response.status !== 206 || !length || length > videoSampleBytes) {
-      await response.body?.cancel();
-      return null;
-    }
-    wholeVideo = Number(response.headers.get('Content-Range')?.split('/')[1]) === length;
-    const sample = await response.blob();
-    if (signal.aborted) return null;
-    source = URL.createObjectURL(sample);
-  }
   try {
     return await new Promise<HTMLCanvasElement | null>((resolve) => {
       const cancel = () => resolve(null);
@@ -67,8 +48,9 @@ async function renderFrame({ url, kind }: Preview, signal: AbortSignal) {
           const frame = captureFrame(asset);
           if (!frame && video && !triedLater && video.duration > 0.2) {
             triedLater = true;
-            video.currentTime =
-              wholeVideo && Number.isFinite(video.duration) ? video.duration * 0.55 : 0.2;
+            video.currentTime = Number.isFinite(video.duration)
+              ? Math.min(30, video.duration * 0.55)
+              : 2;
             return;
           }
           resolve(frame);
@@ -80,25 +62,29 @@ async function renderFrame({ url, kind }: Preview, signal: AbortSignal) {
       if (video) {
         video.muted = true;
         video.playsInline = true;
-        // The decoder only sees the bounded sample. It cannot request the rest of the movie.
-        video.preload = 'auto';
+        video.preload = 'metadata';
         video.onseeked = draw;
-        video.onloadeddata = () => {
-          if (wholeVideo && Number.isFinite(video.duration) && video.duration > 0.1)
-            video.currentTime = Math.min(2, video.duration * 0.15);
-          else draw();
+        video.onloadedmetadata = () => {
+          if (Number.isFinite(video.duration) && video.duration > 0.1)
+            video.currentTime = Math.min(3, video.duration * 0.2);
+          else if (video.readyState >= 2) draw();
+          else video.onloadeddata = draw;
         };
-      } else asset.onload = draw;
-      asset.src = source;
+        // Each decoder gets a separate byte allowance, including seeks to a movie's index.
+        const nonce = Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) =>
+          n.toString(16).padStart(2, '0'),
+        ).join('');
+        video.src = url + '&preview=' + nonce;
+      } else {
+        asset.onload = draw;
+        asset.src = url;
+      }
     });
   } finally {
     asset.onload = asset.onerror = null;
-    if (video) video.onloadeddata = video.onseeked = null;
+    if (video) video.onloadedmetadata = video.onloadeddata = video.onseeked = null;
     asset.removeAttribute('src');
-    if (video) {
-      video.load();
-      URL.revokeObjectURL(source);
-    }
+    video?.load();
   }
 }
 
@@ -195,7 +181,7 @@ export class ThumbnailQueue {
     const timeout = setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, 4500);
+    }, 8000);
     try {
       const frame = await renderFrame(preview, controller.signal).catch(() => null);
       if (!controller.signal.aborted || timedOut) {

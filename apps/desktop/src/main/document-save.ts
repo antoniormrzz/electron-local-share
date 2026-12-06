@@ -168,6 +168,26 @@ export function installDocumentSave(app: Express, c: Options) {
             ]);
             if (status === 4)
               throw new SaveError(409, 'That filename already exists. Choose another name.');
+            if (status === 6)
+              throw new SaveError(
+                423,
+                'Another program has this file open for writing. Close it and try saving again.',
+              );
+            if (status === 7)
+              throw new SaveError(
+                403,
+                'Windows denied permission to replace this file. Check its read-only setting and folder permissions.',
+              );
+            if (status === 8)
+              throw new SaveError(
+                403,
+                'Windows could not preserve this file’s permissions. Your draft is still here.',
+              );
+            if (status === 9)
+              throw new SaveError(
+                409,
+                'This drive does not support safely replacing an open document. Your draft is still here.',
+              );
             if (status !== 0)
               throw new SaveError(
                 409,
