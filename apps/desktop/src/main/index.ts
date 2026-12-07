@@ -245,6 +245,10 @@ app
             process.platform === 'win32' ? 'givetron-edit.exe' : 'givetron-edit',
           ),
           {
+            imageWorker: path.join(
+              app.isPackaged ? process.resourcesPath : app.getAppPath(),
+              'image-previews/worker.cjs',
+            ),
             profile: userData,
             privateDirectories: [
               userData,

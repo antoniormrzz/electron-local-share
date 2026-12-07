@@ -76,8 +76,10 @@ async function renderFrame({ url, kind }: Preview, signal: AbortSignal) {
         ).join('');
         video.src = url + '&preview=' + nonce;
       } else {
-        asset.onload = draw;
-        asset.src = url;
+        const image = asset as HTMLImageElement;
+        image.decoding = 'async';
+        image.src = url;
+        void image.decode().then(draw, cancel);
       }
     });
   } finally {
@@ -185,6 +187,10 @@ export class ThumbnailQueue {
     try {
       const frame = await renderFrame(preview, controller.signal).catch(() => null);
       if (!controller.signal.aborted || timedOut) {
+        if (!frame && preview.kind === 'image') {
+          preview.attempted = true;
+          return;
+        }
         this.frames.set(preview.url, frame);
         if (this.frames.size > 96) this.frames.delete(this.frames.keys().next().value!);
         if (this.visible.has(preview)) this.showCached(preview);

@@ -17,7 +17,7 @@ export default function Thumbnail({ file, queue }: { file: SharedFile; queue: Th
       <svg viewBox="0 0 24 24">
         {file.kind === 'folder' ? (
           <path d="M2 6h8l2 3h10v11H2z" />
-        ) : file.preview === 'video' ? (
+        ) : file.media === 'video' ? (
           <>
             <rect x="2" y="5" width="20" height="14" rx="2" />
             <path d="m10 9 5 3-5 3z" />

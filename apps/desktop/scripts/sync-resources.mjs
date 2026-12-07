@@ -1,4 +1,5 @@
 import './build-edit.mjs';
+import { stageImageWorker } from './stage-image-worker.mjs';
 import { access, cp, mkdir, rm, copyFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,3 +11,4 @@ await mkdir(resources, { recursive: true });
 await rm(path.join(resources, 'remote'), { recursive: true, force: true });
 await cp(remote, path.join(resources, 'remote'), { recursive: true });
 await copyFile(path.join(desktop, 'assets/tray.png'), path.join(resources, 'tray.png'));
+await stageImageWorker(desktop, resources);

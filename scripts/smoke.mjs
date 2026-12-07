@@ -58,6 +58,10 @@ try {
   await writeFile(path.join(share, 'Field recording.bin'), randomBytes(40000));
   await writeFile(path.join(share, audioName), wav());
   await writeFile(
+    path.join(share, 'Photo.png'),
+    await readFile(path.join(root, 'apps/desktop/assets/tray.png')),
+  );
+  await writeFile(
     path.join(share, 'Video sample.webm'),
     await readFile(path.join(root, 'apps/desktop/test/fixtures/seek.webm')),
   );
@@ -146,6 +150,15 @@ try {
   const visitor = await visitorReady;
   visitor.setDefaultTimeout(10000);
   await visitor.getByRole('link', { name: filename, exact: false }).first().waitFor();
+  const tile = await visitor.evaluate(async () => {
+    const entries = await (await fetch('/api/filelist')).json();
+    const photo = entries.find((entry) => entry.name === 'Photo.png');
+    const response = await fetch('/api/thumbnail/' + photo.url + '?version=' + photo.version);
+    if (!response.ok) throw new Error('Packaged photo decoder returned ' + response.status);
+    const image = await createImageBitmap(await response.blob());
+    return [image.width, image.height];
+  });
+  assert.deepEqual(tile, [80, 80]);
   if (screenshots) await visitor.screenshot({ path: path.join(screenshots, 'browser.png') });
   // Exercise the native editing helper shipped inside the installer.
   await visitor.getByRole('button', { name: 'New text file', exact: true }).click();

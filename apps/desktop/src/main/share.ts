@@ -1,3 +1,4 @@
+import { ImageDecoder, ImagePreviews, imageInputLimit } from './image-previews.ts';
 import { installDocumentSave } from './document-save.ts';
 import { DocumentLeases } from './document-leases.ts';
 import { Pairings, newInvite, sessionCookie } from './pairings.ts';
@@ -98,7 +99,7 @@ export async function startShare(
     'apps/desktop/resources',
     process.platform === 'win32' ? 'givetron-edit.exe' : 'givetron-edit',
   ),
-  uploadOptions: UploadOptions & { privateDirectories?: string[] } = {},
+  uploadOptions: UploadOptions & { privateDirectories?: string[]; imageWorker?: string } = {},
 ) {
   const selected = await lstat(folder, { bigint: true });
   if (!selected.isDirectory()) throw new Error('Choose an available folder in Settings.');
@@ -149,6 +150,7 @@ export async function startShare(
           String(info.dev),
           String(info.ino),
           String(info.ctimeNs),
+          String(info.mtimeNs),
           String(info.size),
         ]),
       )
@@ -377,23 +379,23 @@ export async function startShare(
         if (b.kind === 'folder') return 1;
         return b.mtime - a.mtime || a.name.localeCompare(b.name);
       });
+      const listed = files.filter((file) => visible(file.name));
+      const videoCount = listed.reduce((count, file) => count + Number(file.media === 'video'), 0);
       res.json(
-        files
-          .filter((file) => visible(file.name))
-          .map((file) => ({
-            name: file.name,
-            size: file.size,
-            url: file.url,
-            media: file.media,
-            audioType: file.audioType,
-            musicId: file.musicId,
-            mediaId: file.mediaId,
-            kind: file.kind,
-            relative: file.relative,
-            preview: file.preview,
-            version: file.version,
-            inUse: file.inUse,
-          })),
+        listed.map((file) => ({
+          name: file.name,
+          size: file.size,
+          url: file.url,
+          media: file.media,
+          audioType: file.audioType,
+          musicId: file.musicId,
+          mediaId: file.mediaId,
+          kind: file.kind,
+          relative: file.relative,
+          preview: file.media === 'video' && videoCount > 10 ? undefined : file.preview,
+          version: file.version,
+          inUse: file.inUse,
+        })),
       );
     } catch {
       res.status(503).json({ error: 'Shared folder is unavailable.' });
@@ -644,6 +646,11 @@ export async function startShare(
     );
   // Bound all byte ranges for one visible video preview, even if the decoder
   // asks for the entire movie or seeks from its header to a distant keyframe.
+  const imagePreviews = new ImagePreviews();
+  const imageDecoder = new ImageDecoder();
+  const imageWorker =
+    uploadOptions.imageWorker ??
+    path.resolve(path.dirname(editHelper), '../image-previews/worker.cjs');
   const previewBudgets = new Map<string, { remaining: number; expires: number }>();
   const previewLimit = 4 * 1024 * 1024;
   const previewChunk = 256 * 1024;
@@ -763,6 +770,44 @@ export async function startShare(
         } catch (err) {
           res.status(415).json({ error: (err as Error).message });
         }
+        return;
+      }
+      if (purpose === 'thumbnail' && type?.startsWith('image/')) {
+        if (!size || size > imageInputLimit) {
+          res.status(413).end();
+          return;
+        }
+        const file = handle;
+        const relative = parts.join('/');
+        const key = version(relative, info);
+        const authorized = () =>
+          !stopped && pairings.accepts(req.headers.cookie) && parts.every(visible);
+        const tile = await imagePreviews.get(
+          key,
+          () => !res.destroyed && authorized(),
+          () => imageDecoder.render(imageWorker, file, size),
+        );
+        if (res.destroyed) return;
+        if (!authorized()) {
+          res.sendStatus(403);
+          return;
+        }
+        if (!tile) {
+          res.status(503).end();
+          return;
+        }
+        if (
+          version(relative, await file.stat({ bigint: true })) !== key ||
+          version(relative, await lstat(full, { bigint: true })) !== key
+        ) {
+          res.status(409).end();
+          return;
+        }
+        if (!authorized()) {
+          res.sendStatus(403);
+          return;
+        }
+        res.type('image/webp').send(tile);
         return;
       }
       const range = req.headers.range ? byteRange(req.headers.range, size) : undefined;
@@ -958,6 +1003,8 @@ export async function startShare(
       documents.clear();
       void uploads.reset();
       previewBudgets.clear();
+      void imagePreviews.clear();
+      imageDecoder.close();
       pairings.reset();
       invite = newInvite();
       disconnect();
@@ -965,6 +1012,8 @@ export async function startShare(
     },
     async stop() {
       stopped = true;
+      const previews = imagePreviews.clear();
+      imageDecoder.close();
       previewBudgets.clear();
       const saving = documentSaves.clear();
       documents.clear();
@@ -975,7 +1024,7 @@ export async function startShare(
       clearTimeout(lockNotice);
       disconnect();
       live.close();
-      await Promise.all([closing, closeWatch(), uploads.reset(), saving]);
+      await Promise.all([closing, closeWatch(), uploads.reset(), saving, previews]);
     },
   };
 }

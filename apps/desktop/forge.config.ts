@@ -28,6 +28,7 @@ const config: ForgeConfig = {
     asar: true,
     extraResource: [
       'resources/remote',
+      'resources/image-previews',
       'resources/tray.png',
       process.platform === 'win32' ? 'resources/givetron-edit.exe' : 'resources/givetron-edit',
     ],

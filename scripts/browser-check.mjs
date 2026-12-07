@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { checkDocuments } from './check-documents.mjs';
 import { checkUploads } from './check-uploads.mjs';
-import { checkThumbnails } from './check-thumbnails.mjs';
+import { checkFivePhotoViewers, checkThumbnails } from './check-thumbnails.mjs';
 import { checkImages } from './check-images.mjs';
 import { checkResume } from './check-resume.mjs';
 import { checkSubtitles } from './check-subtitles.mjs';
@@ -35,6 +35,7 @@ try {
       undefined,
       undefined,
       resources ? path.join(resources, 'givetron-edit') : undefined,
+      resources ? { imageWorker: path.join(resources, 'image-previews/worker.cjs') } : {},
     );
   server = await start(0);
   const port = Number(new URL(server.url).port);
@@ -199,6 +200,7 @@ try {
   await page.getByRole('link', { name: 'Givetron', exact: true }).click();
   await crumbs.waitFor({ state: 'hidden' });
   await checkThumbnails(page, folder, server);
+  await checkFivePhotoViewers(page, folder, server);
   await checkImages(page, folder, server);
   await checkUploads(page, folder, server);
   await checkDocuments(page, folder, server);
